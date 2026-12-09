@@ -341,6 +341,9 @@ test('Overview, paginated order filters, and real database metrics return consis
     assert.equal(overview.metrics.revenue,ctx.db.prepare('SELECT SUM(total) n FROM orders').get().n);
     assert.equal(overview.metrics.open_tickets,ctx.db.prepare("SELECT COUNT(*) n FROM tickets WHERE status='open'").get().n);
     assert.ok(overview.orders_by_status.reduce((n,x)=>n+x.count,0)===1000);
+    assert.equal(overview.recent_orders.length,5);
+    assert.equal(overview.recent_tickets.length,5);
+    assert.ok(overview.recent_tickets.every((ticket)=>ticket.customer_phone && ticket.ticket_id));
     const first=listOrders(ctx.db,{page:1,limit:10,referenceDate:REF_DATE});
     assert.equal(first.orders.length,10); assert.equal(first.total,1000); assert.ok(first.orders[0].created_at>=first.orders[1].created_at);
     const second=listOrders(ctx.db,{page:2,limit:10,referenceDate:REF_DATE}); assert.notEqual(first.orders[0].order_id,second.orders[0].order_id);

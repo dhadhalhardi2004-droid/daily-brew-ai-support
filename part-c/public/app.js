@@ -1,29 +1,9 @@
-function escapeHtml(val) {
-  return String(val ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function formatDateTime(iso) {
-  const ms = Date.parse(iso);
-  if (Number.isNaN(ms)) return escapeHtml(iso);
-  return new Date(ms).toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatInr(amount) {
-  const n = Number(amount);
-  if (!Number.isFinite(n)) return escapeHtml(amount);
-  return `₹${n.toLocaleString('en-IN')}`;
-}
+import { escapeHtml, formatDateTime, formatInr, renderBars } from './ui-utils.js';
+import { updatePageHeader } from './page-config.js';
+import { renderRecentOrders, renderRecentTickets } from './overview-view.js';
+import { renderOrdersTable } from './orders-view.js';
+import { renderAnalytics } from './analytics-view.js';
+import { renderKnowledgeEntries } from './knowledge-base-view.js';
 
 function showToast(message, variant = 'success') {
   const toast = document.getElementById('toast');
@@ -59,6 +39,8 @@ async function apiFetch(url, options) {
   if (!res.ok) {
     throw new Error(data.error || `Request failed (${res.status})`);
   }
+  const updated = document.getElementById('last-updated');
+  if (updated) updated.textContent = 'Last updated: Just now';
   return data;
 }
 
@@ -78,67 +60,6 @@ function switchTab(tabName) {
     panel.classList.toggle('active', active);
     panel.hidden = !active;
   });
-}
-
-function renderOrdersTable(orders, matchedOrderId = null) {
-  if (!orders.length) {
-    return `
-      <div class="empty-state">
-        <strong>No orders found</strong>
-        This customer does not have any orders in the database.
-      </div>
-    `;
-  }
-
-  const rows = orders
-    .map((o) => {
-      const isMatched = matchedOrderId && o.order_id === matchedOrderId;
-      const highlight = isMatched ? 'matched-row' : '';
-      const matchedPill = isMatched ? '<span class="badge badge-channel">Matched</span>' : '';
-      const staleBadge = o.is_stale_shipment
-        ? `<span class="badge badge-flag-stale" title="Shipped over 7 days ago without delivery">Delayed (${escapeHtml(o.days_since_created)}d)</span>`
-        : '';
-
-      const tracking =
-        o.courier || o.awb
-          ? `<div><strong>${escapeHtml(o.courier || 'Courier')}</strong></div><div class="mono">${escapeHtml(o.awb || 'AWB pending')}</div>`
-          : '<span class="muted">Awaiting pickup</span>';
-
-      return `
-        <tr class="${highlight}">
-          <td>
-            <button type="button" class="order-detail-btn mono" data-order-id="${escapeHtml(o.order_id)}">${escapeHtml(o.order_id)}</button>
-            ${matchedPill}
-          </td>
-          <td>${formatDateTime(o.created_at)}</td>
-          <td>${renderStatusBadge(o.status)} ${staleBadge}</td>
-          <td>${tracking}</td>
-          <td class="mono">${escapeHtml(o.pincode)}</td>
-          <td>${escapeHtml(o.items)}</td>
-          <td><strong>${formatInr(o.total)}</strong></td>
-        </tr>
-      `;
-    })
-    .join('');
-
-  return `
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Order ID</th>
-            <th>Order Date</th>
-            <th>Status</th>
-            <th>Tracking</th>
-            <th>Pincode</th>
-            <th>Items</th>
-            <th>Amount</th>
-          </tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>
-  `;
 }
 
 async function runSearch(query) {
@@ -282,7 +203,7 @@ function renderTicketCard(ticket) {
       <div class="latest-order-box">
         <div>
           <div class="ticket-meta-top">
-            <strong>Latest Order: <span class="mono">${escapeHtml(ticket.latestOrder.order_id)}</span></strong>
+            <strong>Latest Order: <button type="button" class="order-detail-btn mono" data-order-id="${escapeHtml(ticket.latestOrder.order_id)}">${escapeHtml(ticket.latestOrder.order_id)}</button></strong>
             ${renderStatusBadge(ticket.latestOrder.status)}
             <strong>${formatInr(ticket.latestOrder.total)}</strong>
           </div>
@@ -548,13 +469,9 @@ async function refreshDashboard() {
   await Promise.all([loadFlagsAndHealth(), loadTickets()]);
 }
 
-function drawBars(items, key, value, formatter = (x) => Number(x).toLocaleString('en-IN')) {
-  if (!items?.length) return '<div class="empty-state">No recorded data for this view yet.</div>';
-  const max = Math.max(1, ...items.map((x) => Number(x[value]) || 0));
-  return items.map((x) => `<div class="bar-row"><span>${escapeHtml(x[key])}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(2,(Number(x[value])||0)/max*100)}%"></div></div><span class="bar-value">${escapeHtml(formatter(x[value]))}</span></div>`).join('');
-}
-
 function activatePage(page) {
+  currentPage = page;
+  updatePageHeader(page);
   document.querySelectorAll('[data-page-content]').forEach((el) => { el.hidden = el.dataset.pageContent !== page; });
   document.querySelectorAll('.nav-link[data-page]').forEach((el) => el.classList.toggle('active', el.dataset.page === page));
   if (page === 'overview') loadOverview();
@@ -564,6 +481,8 @@ function activatePage(page) {
   if (page === 'knowledge-base') loadKnowledgeBase();
   if (page === 'inbox') loadTickets();
 }
+
+let currentPage = 'overview';
 
 async function loadOverview() {
   try {
@@ -575,10 +494,10 @@ async function loadOverview() {
     document.getElementById('stat-revenue').textContent = formatInr(m.revenue);
     document.getElementById('stat-delivered').textContent = Number(m.delivered||0).toLocaleString('en-IN');
     document.getElementById('stat-in-transit').textContent = Number(m.in_transit||0).toLocaleString('en-IN');
-    document.getElementById('overview-status-chart').innerHTML = drawBars(data.orders_by_status,'status','count');
-    document.getElementById('overview-revenue-chart').innerHTML = drawBars(data.revenue_by_month,'month','amount',formatInr);
-    document.getElementById('recent-orders').innerHTML = renderOrdersTable(data.recent_orders);
-    document.getElementById('recent-tickets').innerHTML = data.recent_tickets.length ? `<div class="activity-list">${data.recent_tickets.map(t=>`<div class="activity-row"><strong>${escapeHtml(t.ticket_id)}</strong><span>${escapeHtml(t.message)}</span>${renderStatusBadge(t.status)}</div>`).join('')}</div>` : '<div class="empty-state">No ticket activity yet.</div>';
+    document.getElementById('overview-status-chart').innerHTML = renderBars(data.orders_by_status,'status','count');
+    document.getElementById('overview-revenue-chart').innerHTML = renderBars(data.revenue_by_month,'month','amount',formatInr);
+    document.getElementById('recent-orders').innerHTML = renderRecentOrders(data.recent_orders);
+    document.getElementById('recent-tickets').innerHTML = renderRecentTickets(data.recent_tickets);
   } catch (err) { showToast(`Overview failed: ${err.message}`,'error'); }
 }
 
@@ -617,14 +536,13 @@ async function loadCustomerDetail(phone) {
 
 async function loadAnalytics() {
   try {
-    const a=await apiFetch('/api/analytics'); const b=a.business;
-    document.getElementById('analytics-kpis').innerHTML=[['Revenue',formatInr(b.revenue)],['Average order value',formatInr(b.average_order_value)],['Total tickets',b.total_tickets],['Open tickets',b.open_tickets],['Delayed shipments',b.delayed_shipments],['Repeat customers',b.repeat_customers],['Delivered order share',`${b.delivery_rate_pct}%`],['AI feedback',a.ai.feedback_count]].map(([k,v])=>`<div class="kpi-card"><span class="kpi-label">${escapeHtml(k)}</span><strong class="kpi-value">${escapeHtml(v)}</strong></div>`).join('');
-    document.getElementById('analytics-orders-chart').innerHTML=drawBars(a.orders_by_status,'status','count');
-    document.getElementById('analytics-tickets-chart').innerHTML=drawBars(a.tickets_by_status,'status','count');
-    document.getElementById('analytics-ticket-volume').innerHTML=drawBars(a.tickets_by_month,'month','count');
-    document.getElementById('analytics-ticket-categories').innerHTML=drawBars(a.tickets_by_category,'category','count');
-    const rows=['baseline','optimized'].map(version=>{const x=a.ai.results[version];const state=x.successes===15?'Complete':`Partial · ${x.successes}/15 answers`;return `<tr><td><strong>${escapeHtml(version)}</strong></td><td>${state}</td><td>${x.failures} failed</td><td>${x.avg_input_tokens===null?'—':Math.round(x.avg_input_tokens)}</td><td>${x.avg_output_tokens===null?'—':Math.round(x.avg_output_tokens)}</td><td>${x.cost_per_1000_inr===null?'—':formatInr(x.cost_per_1000_inr)}</td><td>${x.avg_latency_s===null?'—':`${x.avg_latency_s.toFixed(2)} s`}</td><td>${x.bypass_count}</td></tr>`}).join('');
-    document.getElementById('ai-evaluation').innerHTML=`<div class="table-wrap"><table class="evaluation-table"><thead><tr><th>Run</th><th>Completion</th><th>Failed calls</th><th>Avg input</th><th>Avg output</th><th>Est. ₹ / 1,000</th><th>Avg latency</th><th>Bypasses</th></tr></thead><tbody>${rows}</tbody></table></div><p class="section-sub">Averages use successful saved records only. Estimated cost uses saved per-question estimates; failed calls are excluded. This is not a full 15-question score unless completion is 15/15.</p>`;
+    const view=renderAnalytics(await apiFetch('/api/analytics'));
+    document.getElementById('analytics-kpis').innerHTML=view.kpis;
+    document.getElementById('analytics-orders-chart').innerHTML=view.orders;
+    document.getElementById('analytics-tickets-chart').innerHTML=view.ticketStatus;
+    document.getElementById('analytics-ticket-volume').innerHTML=view.ticketVolume;
+    document.getElementById('analytics-ticket-categories').innerHTML=view.ticketCategories;
+    document.getElementById('ai-evaluation').innerHTML=view.evaluation;
   } catch(err) { showToast(`Analytics failed: ${err.message}`,'error'); }
 }
 
@@ -635,14 +553,23 @@ async function loadKnowledgeBase() {
     const selector=document.getElementById('kb-category'); const selected=selector.value;
     if(selector.options.length===1 && data.categories.length) selector.innerHTML='<option value="">All categories</option>'+data.categories.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
     if(selected && [...selector.options].some(o=>o.value===selected)) selector.value=selected;
-    document.getElementById('kb-entry-list').innerHTML=data.entries.length?data.entries.map(e=>`<article class="kb-entry"><div class="ticket-meta-top"><strong>${escapeHtml(e.id)}</strong><span class="badge badge-channel">${escapeHtml(e.topic)}</span><span class="badge badge-open">Used by Brew Buddy</span></div><h3>${escapeHtml(e.title)}</h3><p>${escapeHtml(e.text)}</p></article>`).join(''):'<div class="empty-state">No entries match this search.</div>';
+    document.getElementById('kb-entry-list').innerHTML=renderKnowledgeEntries(data.entries);
   } catch(err){document.getElementById('kb-entry-list').innerHTML=`<div class="inline-feedback error">${escapeHtml(err.message)}</div>`;}
 }
 
 function appendChatMessage(role, text, sources = [], payload = null) {
   const box=document.getElementById('chat-messages'); box.querySelector('.chat-welcome')?.remove();
   const article=document.createElement('article'); article.className=`chat-message ${role}`;
-  const body=document.createElement('div'); body.textContent=text; article.append(body);
+  const body=document.createElement('div');
+  if (role === 'assistant') {
+    const parts = String(text).split(/\b(DB\d{3,})\b/g);
+    for (const part of parts) {
+      if (/^DB\d{3,}$/.test(part)) {
+        const link = document.createElement('button'); link.type = 'button'; link.className = 'order-detail-btn mono'; link.dataset.orderId = part; link.textContent = part; body.append(link);
+      } else body.append(document.createTextNode(part));
+    }
+  } else body.textContent=text;
+  article.append(body);
   if(role==='assistant' && payload) {
     const source=document.createElement('div'); source.className='chat-source';
     const title=document.createElement('strong'); title.textContent=payload.relevance_label || (sources.length?'Relevant sources retrieved':'No relevant source'); source.append(title);
@@ -664,18 +591,27 @@ async function askBrewBuddy(question) {
   finally{button.disabled=false;}
 }
 
+async function openOrderDetail(orderId) {
+  const data = await apiFetch(`/api/orders/search?q=${encodeURIComponent(orderId)}`);
+  const order = data.orders.find((item) => item.order_id === orderId);
+  if (!order) throw new Error('Order not found.');
+  const ticketData = await apiFetch('/api/tickets?status=all');
+  const ticket = ticketData.tickets.find((item) => item.customer_phone === order.customer_phone && item.status === 'open');
+  const replyWorkflow = ticket ? `<section class="order-reply-workflow"><h3>Suggested reply</h3><p class="section-sub">Draft from the latest open support ticket. Review and edit it in the Support Inbox before saving.</p><textarea id="order-reply-draft" aria-label="Editable suggested reply">${escapeHtml(ticket.suggestedReply)}</textarea><div class="reply-tools"><button type="button" class="btn btn-secondary btn-sm" data-copy-order-reply>Copy reply</button><button type="button" class="btn btn-primary btn-sm" data-open-ticket="${escapeHtml(ticket.ticket_id)}">Open ticket to review</button></div></section>` : '<section class="order-reply-workflow"><h3>Support follow-up</h3><p class="section-sub">There is no open ticket for this customer. Their order details are ready if they contact support.</p><button type="button" class="btn btn-secondary btn-sm" data-go-page="inbox">Open Support Inbox</button></section>';
+  document.getElementById('order-detail-content').innerHTML = `<div class="section-heading"><div><span class="eyebrow">Order details</span><h2>${escapeHtml(order.order_id)}</h2></div><button class="btn btn-ghost btn-sm" data-close-order>Close</button></div><div class="detail-metrics"><span>${renderStatusBadge(order.status)}</span><span>${formatInr(order.total)}</span><span>${escapeHtml(order.items)}</span></div><div class="order-detail-grid"><div><span class="eyebrow">Customer</span><strong>${escapeHtml(order.customer_name)}</strong><span class="mono">${escapeHtml(order.customer_phone)}</span></div><div><span class="eyebrow">Courier</span><strong>${escapeHtml(order.courier || 'Not assigned')}</strong><span class="eyebrow">Tracking Number (AWB)</span><span class="mono">${escapeHtml(order.awb || 'Not recorded')}</span></div><div><span class="eyebrow">Delivery location</span><strong>Pincode ${escapeHtml(order.pincode)}</strong></div><div><span class="eyebrow">Order created</span><strong>${formatDateTime(order.created_at)}</strong></div></div><h3>Recorded order timeline</h3><ol class="order-timeline"><li><strong>Order placed</strong><span>${formatDateTime(order.created_at)}</span></li><li><strong>Current status: ${escapeHtml(order.status)}</strong><span>Current status from the order record; shipment event timestamps are not available.</span></li></ol>${replyWorkflow}`;
+  document.getElementById('order-detail-dialog').showModal();
+}
+
 function setupEventHandlers() {
   document.querySelectorAll('.nav-link[data-page]').forEach(btn=>btn.addEventListener('click',()=>activatePage(btn.dataset.page)));
   const searchInput = document.getElementById('search-input');
 
-  document.getElementById('refresh-overview').addEventListener('click',loadOverview);
   document.getElementById('orders-status').addEventListener('change',()=>{orderPage=1;loadOrderPage();});
   document.getElementById('orders-delayed').addEventListener('change',()=>{orderPage=1;loadOrderPage();});
   document.getElementById('orders-prev').addEventListener('click',()=>{orderPage=Math.max(1,orderPage-1);loadOrderPage();});
   document.getElementById('orders-next').addEventListener('click',()=>{orderPage++;loadOrderPage();});
   document.getElementById('customer-search-form').addEventListener('submit',e=>{e.preventDefault();customerPage=1;loadCustomers();});
   document.getElementById('customer-search').addEventListener('input',()=>{customerPage=1;loadCustomers();});
-  document.getElementById('refresh-analytics').addEventListener('click',loadAnalytics);
   document.getElementById('kb-search-form').addEventListener('submit',e=>{e.preventDefault();loadKnowledgeBase();});
   document.getElementById('kb-category').addEventListener('change',loadKnowledgeBase);
   document.getElementById('chat-form').addEventListener('submit',e=>{e.preventDefault();const input=document.getElementById('chat-question');const q=input.value;input.value='';askBrewBuddy(q);});
@@ -714,8 +650,13 @@ function setupEventHandlers() {
     const btn = document.getElementById('refresh-all-btn');
     btn.disabled = true;
     try {
-      await refreshDashboard();
-      showToast('Dashboard refreshed.', 'success');
+      if (currentPage === 'overview') { await loadOverview(); await loadFlagsAndHealth(); }
+      else if (currentPage === 'orders') await loadOrderPage();
+      else if (currentPage === 'customers') await loadCustomers();
+      else if (currentPage === 'inbox') await refreshDashboard();
+      else if (currentPage === 'analytics') await loadAnalytics();
+      else if (currentPage === 'knowledge-base') await loadKnowledgeBase();
+      showToast('Data refreshed.', 'success');
     } catch (err) {
       showToast(`Refresh failed: ${err.message}`, 'error');
     } finally {
@@ -727,12 +668,17 @@ function setupEventHandlers() {
   document.body.addEventListener('click', async (e) => {
     const pageLink=e.target.closest('.nav-link[data-page]');
     if(pageLink)return;
+    const pageAction=e.target.closest('[data-go-page]');
+    if(pageAction){const drawer=document.getElementById('order-detail-dialog');if(drawer.open)drawer.close();activatePage(pageAction.dataset.goPage);return;}
     const question=e.target.closest('[data-question]');
     if(question){document.getElementById('chat-question').value=question.dataset.question;activatePage('brew-buddy');document.getElementById('chat-question').focus();return;}
     const customerPageButton=e.target.closest('.customer-detail-btn');
     if(customerPageButton){await loadCustomerDetail(customerPageButton.dataset.phone);return;}
     const orderDetailButton=e.target.closest('.order-detail-btn');
-    if(orderDetailButton){try{const data=await apiFetch(`/api/orders/search?q=${encodeURIComponent(orderDetailButton.dataset.orderId)}`);const order=data.orders.find(o=>o.order_id===orderDetailButton.dataset.orderId);if(!order)throw new Error('Order not found.');const dialog=document.getElementById('order-detail-dialog');document.getElementById('order-detail-content').innerHTML=`<div class="section-heading"><div><span class="eyebrow">Order detail</span><h2>${escapeHtml(order.order_id)}</h2></div><button class="btn btn-ghost btn-sm" data-close-order>Close</button></div><div class="detail-metrics"><span>${renderStatusBadge(order.status)}</span><span>${formatInr(order.total)}</span><span>${escapeHtml(order.items)}</span></div><div class="order-detail-grid"><div><span class="eyebrow">Customer</span><strong>${escapeHtml(order.customer_name)}</strong><span class="mono">${escapeHtml(order.customer_phone)}</span></div><div><span class="eyebrow">Courier / AWB</span><strong>${escapeHtml(order.courier||'Not assigned')}</strong><span class="mono">${escapeHtml(order.awb||'No AWB recorded')}</span></div><div><span class="eyebrow">Delivery location</span><strong>Pincode ${escapeHtml(order.pincode)}</strong></div><div><span class="eyebrow">Order created</span><strong>${formatDateTime(order.created_at)}</strong></div></div><h3>Recorded order timeline</h3><ol class="order-timeline"><li><strong>Order placed</strong><span>${formatDateTime(order.created_at)}</span></li><li><strong>Current status: ${escapeHtml(order.status)}</strong><span>Current status from the order record; shipment event timestamps are not available.</span></li></ol>`;dialog.showModal();}catch(err){showToast(err.message,'error');}return;}
+    if(orderDetailButton){try{await openOrderDetail(orderDetailButton.dataset.orderId);}catch(err){showToast(err.message,'error');}return;}
+    if(e.target.closest('[data-copy-order-reply]')){try{await navigator.clipboard.writeText(document.getElementById('order-reply-draft').value);showToast('Reply copied. Review it in the Support Inbox before saving.');}catch{showToast('Clipboard access is unavailable in this browser.','error');}return;}
+    const openTicket=e.target.closest('[data-open-ticket]');
+    if(openTicket){const ticketId=openTicket.dataset.openTicket;document.getElementById('order-detail-dialog').close();document.getElementById('ticket-status-filter').value='open';activatePage('inbox');switchTab('tickets');await loadTickets();document.querySelector(`[data-ticket-id="${CSS.escape(ticketId)}"]`)?.scrollIntoView({behavior:'smooth',block:'center'});return;}
     if(e.target.closest('[data-close-order]')){document.getElementById('order-detail-dialog').close();return;}
     if(e.target.closest('#customer-next')){customerPage++;loadCustomers();return;}
     if(e.target.closest('#customer-prev')){customerPage=Math.max(1,customerPage-1);loadCustomers();return;}
@@ -745,10 +691,10 @@ function setupEventHandlers() {
     if(copyButton){const card=copyButton.closest('.ticket-card');try{await navigator.clipboard.writeText(card.querySelector('textarea').value);showToast('Reply copied to clipboard.');}catch{showToast('Clipboard access is unavailable in this browser.','error');}return;}
     const jumpTrigger = e.target.closest('[data-jump-tab]');
     if (jumpTrigger) {
-      switchTab(jumpTrigger.dataset.jumpTab);
-      if (jumpTrigger.tagName !== 'A') {
-        document.getElementById('workspace-tabs').scrollIntoView({ behavior: 'smooth' });
-      }
+      const tab = jumpTrigger.dataset.jumpTab;
+      if (tab === 'stale') { activatePage('orders'); document.getElementById('orders-status').value='all'; document.getElementById('orders-delayed').checked=true; orderPage=1; loadOrderPage(); }
+      else { activatePage('inbox'); switchTab(tab); }
+      document.getElementById(tab === 'stale' ? 'orders-page' : 'workspace-tabs').scrollIntoView({ behavior: 'smooth' });
       return;
     }
 

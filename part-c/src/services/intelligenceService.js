@@ -16,9 +16,13 @@ export function getOverview(db, { referenceDate = new Date() } = {}) {
   const status = db.prepare('SELECT status, COUNT(*) count FROM orders GROUP BY status ORDER BY status').all();
   const revenue = db.prepare(`SELECT substr(created_at,1,7) month, SUM(total) amount FROM orders
     GROUP BY substr(created_at,1,7) ORDER BY month DESC LIMIT 6`).all().reverse();
-  const recentOrders = db.prepare('SELECT * FROM orders ORDER BY created_at DESC LIMIT 6').all()
+  const recentOrders = db.prepare('SELECT * FROM orders ORDER BY created_at DESC LIMIT 5').all()
     .map((o) => enrichOrder(o, referenceDate));
-  const recentTickets = db.prepare('SELECT * FROM tickets ORDER BY created_at DESC LIMIT 6').all();
+  const recentTickets = db.prepare(`SELECT t.*, o.order_id latest_order_id,
+    o.customer_name FROM tickets t LEFT JOIN orders o ON o.order_id=(
+      SELECT o2.order_id FROM orders o2 WHERE o2.customer_phone=t.customer_phone
+      ORDER BY o2.created_at DESC LIMIT 1
+    ) ORDER BY t.created_at DESC LIMIT 5`).all();
   return { metrics: { ...orders, open_tickets: openTickets, delayed_shipments: delayed,
     average_order_value: orders.total_orders ? Math.round(orders.revenue / orders.total_orders) : 0 },
     orders_by_status: status, revenue_by_month: revenue, recent_orders: recentOrders, recent_tickets: recentTickets };

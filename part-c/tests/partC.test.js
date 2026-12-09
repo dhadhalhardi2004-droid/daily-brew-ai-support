@@ -18,7 +18,7 @@ function createTestContext() {
   const dbPath = path.join(tmpDir, 'test.sqlite');
   const seedInfo = seedDatabase({ dbPath });
   const db = openDatabase(dbPath);
-  const app = createApp(db, { getReferenceDate: () => REF_DATE });
+  const app = createApp(db, { getReferenceDate: () => REF_DATE, authDisabledForTests: true });
   return { tmpDir, dbPath, seedInfo, db, app };
 }
 

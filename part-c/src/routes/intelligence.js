@@ -15,7 +15,7 @@ export function createIntelligenceRouter(db, { getReferenceDate = () => new Date
       const mode=req.body?.mode==='ticket_reply'?'ticket_reply':'customer';
       if(!question || question.length>1000) return res.status(400).json({error:'Question must be between 1 and 1,000 characters.'});
       let upstream;
-      try { upstream=await fetch(answerUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question,mode})}); }
+      try { upstream=await fetch(answerUrl,{method:'POST',headers:{'Content-Type':'application/json','X-DailyBrew-Internal-Token':process.env.BREW_BUDDY_INTERNAL_TOKEN||''},body:JSON.stringify({question,mode})}); }
       catch { return res.status(503).json({error:'Brew Buddy service is unavailable. Start the application with npm start and check the service status.'}); }
       let result={}; try { result=await upstream.json(); } catch {}
       if(!upstream.ok) return res.status(upstream.status).json({error:result.error||'Brew Buddy service request failed.'});

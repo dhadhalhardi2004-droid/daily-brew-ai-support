@@ -5,15 +5,31 @@ import { createOrdersRouter } from './routes/orders.js';
 import { createTicketsRouter } from './routes/tickets.js';
 import { createFlagsRouter } from './routes/flags.js';
 import { createIntelligenceRouter } from './routes/intelligence.js';
+import { createAuthRouter, ensureInitialUsers, requireAuth } from './routes/auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
 
-export function createApp(db, { getReferenceDate = () => new Date() } = {}) {
+export function createApp(db, { getReferenceDate = () => new Date(), authDisabledForTests = false } = {}) {
   const app = express();
-  app.use(express.json());
-  app.use(express.static(PUBLIC_DIR));
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '32kb' }));
+  if (!authDisabledForTests) ensureInitialUsers(db);
+  app.get('/login', (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'login.html')));
+  app.get('/login.html', (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'login.html')));
+  app.get('/', (req, res, next) => {
+    if (authDisabledForTests) return res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+    return requireAuth(db)(req, res, (err) => err ? next(err) : res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+  });
+  app.get('/index.html', (req, res) => {
+    if (authDisabledForTests) return res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+    return requireAuth(db)(req, res, (err) => err ? res.status(500).end() : res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+  });
+  app.use(express.static(PUBLIC_DIR, { index: false }));
+
+  app.use('/api/auth', createAuthRouter(db));
+  if (!authDisabledForTests) app.use('/api', requireAuth(db));
 
   app.get('/api/health', (_req, res) => {
     const ordersCount = db.prepare('SELECT COUNT(*) AS cnt FROM orders').get().cnt;

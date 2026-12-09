@@ -33,7 +33,7 @@
         </div>
       </div>
 
-      <nav class="top-nav" aria-label="Main navigation">
+      <nav id="primary-navigation" class="top-nav" aria-label="Main navigation">
         <button class="nav-link active" data-page="overview">Overview</button>
         <button class="nav-link" data-page="orders">Orders</button>
         <button class="nav-link" data-page="customers">Customers</button>
@@ -43,6 +43,8 @@
         <button class="nav-link" data-page="knowledge-base">Knowledge Base</button>
         <button class="nav-link" data-page="settings">Settings</button>
       </nav>
+      <div class="account-controls"><span id="session-user" class="session-user">Signed in</span><button type="button" id="logout-btn" class="logout-btn">Sign out</button></div>
+      <button type="button" id="mobile-nav-toggle" class="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-navigation" aria-label="Open navigation">☰</button>
     </div>
   </header>
 
@@ -272,7 +274,7 @@
     </section>
 
     <section id="settings-page" class="app-page-content" data-page-content="settings" hidden>
-      <div class="card settings-grid"><div><span class="eyebrow">Workspace</span><strong>Daily Brew Customer Support</strong><p>Order and ticket records are stored locally for this internal workspace.</p></div><div><span class="eyebrow">AI assistant</span><strong>Gemini</strong><p>Provider access is configured on the server. The browser never receives the secret key.</p></div><div><span class="eyebrow">Access</span><strong>Internal prototype</strong><p>Sign-in and agent permissions are not implemented. Keep this workspace on a trusted network.</p></div><div><span class="eyebrow">Delivery alerts</span><strong>Seven-day review rule</strong><p>Order creation date is used because the available records do not include a dispatch timestamp.</p></div></div>
+      <div class="card settings-grid"><div><span class="eyebrow">Workspace</span><strong>Daily Brew Customer Support</strong><p>Order and ticket records are stored locally for this internal workspace.</p></div><div><span class="eyebrow">AI assistant</span><strong>Gemini</strong><p>Provider access is configured on the server. The browser never receives the secret key.</p></div><div><span class="eyebrow">Access</span><strong>Admin and Support Agent roles</strong><p>Sign-in uses bcrypt password hashes and expiring server-side sessions stored in SQLite.</p></div><div><span class="eyebrow">Delivery alerts</span><strong>Seven-day review rule</strong><p>Order creation date is used because the available records do not include a dispatch timestamp.</p></div></div>
     </section>
   </main>
 

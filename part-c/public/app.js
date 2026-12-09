@@ -51,7 +51,7 @@ function setInlineFeedback(el, message, variant = 'info') {
 }
 
 async function apiFetch(url, options) {
-  const res = await fetch(url, options);
+  const res = await fetch(url, { credentials: 'same-origin', ...options });
   let data = {};
   try {
     data = await res.json();
@@ -59,6 +59,7 @@ async function apiFetch(url, options) {
     data = {};
   }
   if (!res.ok) {
+    if (res.status === 401 && !url.startsWith('/api/auth/')) window.location.replace('/login.html');
     throw new Error(data.error || `Request failed (${res.status})`);
   }
   const updated = document.getElementById('last-updated');
@@ -646,6 +647,30 @@ async function openOrderDetail(orderId) {
 }
 
 function setupEventHandlers() {
+  const navToggle = document.getElementById('mobile-nav-toggle');
+  navToggle.addEventListener('click', () => {
+    const expanded = navToggle.getAttribute('aria-expanded') === 'true';
+    navToggle.setAttribute('aria-expanded', String(!expanded));
+    navToggle.setAttribute('aria-label', expanded ? 'Open navigation' : 'Close navigation');
+    document.querySelector('.topbar').classList.toggle('nav-open', !expanded);
+  });
+  document.querySelectorAll('.nav-link[data-page]').forEach((btn) => btn.addEventListener('click', () => {
+    document.querySelector('.topbar').classList.remove('nav-open');
+    navToggle.setAttribute('aria-expanded', 'false');
+    navToggle.setAttribute('aria-label', 'Open navigation');
+  }));
+  document.getElementById('logout-btn').addEventListener('click', async () => {
+    audioAssistant.stopAll();
+    try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); }
+    finally { window.location.replace('/login.html'); }
+  });
+  fetch('/api/auth/session', { credentials: 'same-origin' }).then((res) => res.json()).then(({ authenticated, user }) => {
+    if (!authenticated) return window.location.replace('/login.html');
+    const label = document.getElementById('session-user');
+    label.textContent = user.displayName;
+    label.title = user.role === 'admin' ? 'Administrator' : 'Support Agent';
+  }).catch(() => window.location.replace('/login.html'));
+
   document.querySelectorAll('.nav-link[data-page]').forEach(btn=>btn.addEventListener('click',()=>activatePage(btn.dataset.page)));
   const searchInput = document.getElementById('search-input');
 

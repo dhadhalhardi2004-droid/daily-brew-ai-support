@@ -8,9 +8,9 @@ JavaScript / Node.js implementation of the Daily Brew assignment covering:
 
 Part C now includes **Overview, Orders, Customers, Support Inbox, Brew Buddy AI, Analytics, Knowledge Base, and Settings**. It preserves the assignment workflows and adds SQLite-backed metrics, bounded order pagination, customer profiles, transparent rule-based ticket priority, saved reply history, AI source excerpts, and persisted answer feedback. Analytics includes monthly revenue and ticket volume, status breakdowns, and rule-based ticket categories. Ticket reply suggestions use a constrained AI draft mode and remain editable. The interface uses a responsive warm coffee palette and works as an internal operations prototype. Brew Buddy also offers optional browser-native English-India voice dictation and read-aloud, plus an Overview audio briefing built from the latest loaded dashboard metrics; these controls gracefully disable when browser speech features are unavailable.
 
-The order detail timeline shows only the actual creation date and current recorded status; no shipment events are fabricated. Charts use database aggregations, while evaluation analytics read the saved result JSON and label incomplete runs as partial. Knowledge Base is read-only over root `/kb` JSON entries. Feedback informs analytics only and does not train the model.
+The order detail timeline shows only the actual creation date and current recorded status; no shipment events are fabricated. Charts use database aggregations, while evaluation analytics read the saved result JSON and label incomplete runs as partial. Knowledge Base is read-only over root `/kb` JSON entries. Feedback informs analytics only and does not train the model. The workspace now uses bcrypt password hashes, HttpOnly SameSite cookies, expiring SQLite-backed sessions, and Admin / Support Agent roles. The mobile navigation opens as a drawer.
 
-`npm start` launches the Part B Brew Buddy API on loopback port 3101 and Part C on port 3000. The two code trees remain decoupled and communicate over HTTP. Gemini is called only by the server. Authentication, agent permissions, live courier connections, and sending through WhatsApp/email are out of scope; do not expose this prototype publicly without access controls.
+`npm start` launches the Part B Brew Buddy API on loopback port 3101 and Part C on port 3000. The two code trees remain decoupled and communicate over HTTP using a random per-launch internal token. Gemini is called only by the server. Live courier connections and sending through WhatsApp/email are out of scope.
 
 ---
 
@@ -26,7 +26,8 @@ npm install
 
 # 2. Configure environment variables (for live Part B Gemini evaluation)
 test -f .env || cp .env.example .env
-# Edit .env and set GEMINI_API_KEY=<your_key>
+# Set unique DEMO_ADMIN_PASSWORD and DEMO_AGENT_PASSWORD values (12+ characters).
+# Set GEMINI_API_KEY only if you want live Brew Buddy answers/evaluation.
 
 # 3. Generate ~1,000 orders + tickets CSVs and seed SQLite database (Part C)
 npm run setup:part-c
@@ -39,7 +40,9 @@ npm start
 # Open http://localhost:3000
 ```
 
-Environment variables: `GEMINI_API_KEY` is required only for live Gemini answers/evaluation. `GEMINI_BASELINE_MODEL` and `GEMINI_OPTIMIZED_MODEL` optionally override model IDs; `USD_TO_INR` sets the estimate conversion rate; `GEMINI_TIMEOUT_MS` sets the per-request timeout; `PORT` sets the Part C server port; `BREW_BUDDY_PORT` sets the local AI service port; `BREW_BUDDY_URL` configures the Part C proxy target; and `DB_PATH` optionally overrides the SQLite file location. Defaults are listed in [.env.example](.env.example).
+Environment variables: `DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD` and `DEMO_AGENT_EMAIL` / `DEMO_AGENT_PASSWORD` provision local evaluation accounts on first startup. Passwords must be 12+ characters and are stored as bcrypt hashes. `ADMIN_EMAIL` / `ADMIN_PASSWORD` bootstrap the initial production administrator when `NODE_ENV=production`; set a unique password of at least 12 characters. Existing accounts are not overwritten on restart. `GEMINI_API_KEY` is required only for live Gemini answers/evaluation. `GEMINI_BASELINE_MODEL` and `GEMINI_OPTIMIZED_MODEL` optionally override model IDs; `USD_TO_INR` sets the estimate conversion rate; `GEMINI_TIMEOUT_MS` sets the per-request timeout; `PORT` sets the Part C server port; `BREW_BUDDY_PORT` sets the local AI service port; `BREW_BUDDY_URL` configures the Part C proxy target; and `DB_PATH` optionally overrides the SQLite file location. `npm start` generates the internal Part B service token at runtime. Do not set or commit that token. Defaults and blank secret placeholders are listed in [.env.example](.env.example).
+
+Local demo account emails default to `admin@dailybrew.local` and `agent@dailybrew.local`; choose their passwords in your ignored `.env` file. The Admin can create additional users through `POST /api/auth/users`. Support Agents can use the support workspace and save replies, but cannot create accounts. Sessions expire after 12 hours and are revoked at logout. The session cookie is `HttpOnly`, `SameSite=Strict`, and uses `Secure` in production. Never reuse local demo passwords on a public deployment.
 
 To run **Part B** live evaluation against the Gemini API (requires a valid `GEMINI_API_KEY` in `.env`):
 ```bash
@@ -111,6 +114,10 @@ Good-answer counts are manual checks of completed answers against [eval/expected
 
 | Method | Endpoint | Description |
 |---|---|---|
+| `POST` | `/api/auth/login` | Verifies credentials and issues an HttpOnly session cookie |
+| `POST` | `/api/auth/logout` | Revokes the current session and clears its cookie |
+| `GET` | `/api/auth/session` | Returns the current signed-in user and role |
+| `POST` | `/api/auth/users` | Admin-only account creation for Admin and Support Agent roles |
 | `GET` | `/api/health` | Returns DB status and counts (`orders`, `tickets`, `openTickets`) |
 | `GET` | `/api/orders/search?q=<query>` | Searches by `order_id`, `awb`, or `customer_phone`; returns **all** orders for that customer sorted newest first |
 | `GET` | `/api/tickets?status=open\|resolved\|all` | Lists tickets enriched with the customer's latest order, status-based suggested reply, and flags |
@@ -134,6 +141,8 @@ Good-answer counts are manual checks of completed answers against [eval/expected
   2. Customers with `COUNT(*) > 1` where `tickets.status = 'open'`.
 
 Customer and analytics routes use parameterized SQLite queries. Pagination is bounded to 100 rows. Ticket priority is a documented text/order rule with a displayed reason, not a machine-learning score. The app initializes `ticket_replies` and `ai_feedback` tables safely using `CREATE TABLE IF NOT EXISTS`.
+
+All Part C APIs except sign-in, sign-out, and session inspection require a valid session. The dashboard document redirects unauthenticated users to sign-in. The Part B loopback endpoint also requires a random internal token supplied by `npm start`; direct unauthenticated calls are rejected. Automated route tests can explicitly opt out of the auth middleware for isolated business-logic tests; separate integration tests cover access control and roles.
 
 ### Screenshots
 
@@ -175,7 +184,7 @@ To launch Daily Brew in **Dubai** (AED prices, faster local delivery windows, En
   - Hinglish retrieval uses a curated synonym map rather than multilingual embeddings, which could miss unseen regional slang.
   - Part C "Send Reply" persists replies to SQLite as an internal workflow simulation without connecting to live WhatsApp/email APIs.
   - Brew Buddy chat and AI ticket suggestions require a working Gemini key; deterministic order reply templates work without Gemini.
-  - Authentication, agent assignment, live courier status, and external messaging are not implemented.
+  - There is no agent assignment or account recovery flow yet; administrators create accounts through the protected API.
   - Automated checks do not replace a manual browser walkthrough at desktop and mobile sizes.
 - **With another week:**
   - Add an LLM-as-judge script alongside manual grading in `eval/runEval.js` and add response caching for repeated FAQ phrasings.

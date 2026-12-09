@@ -1,11 +1,20 @@
 import 'dotenv/config';
 import express from 'express';
+import { timingSafeEqual } from 'node:crypto';
 import { answerOptimized } from './optimized.js';
 import { loadKbEntries } from './kbLoader.js';
 import { sanitizeErrorMessage } from './geminiClient.js';
 
 const app=express();
 app.use(express.json({limit:'8kb'}));
+app.use((req, res, next) => {
+  const expected = process.env.BREW_BUDDY_INTERNAL_TOKEN || '';
+  const supplied = req.get('x-dailybrew-internal-token') || '';
+  const authorized = expected.length === supplied.length && expected.length > 0
+    && timingSafeEqual(Buffer.from(expected), Buffer.from(supplied));
+  if (!authorized) return res.status(401).json({ error: 'Unauthorized service request.' });
+  next();
+});
 app.get('/health',(_req,res)=>res.json({ok:true,service:'brew-buddy'}));
 app.post('/answer',async(req,res)=>{
   const question=typeof req.body?.question==='string'?req.body.question.trim():'';

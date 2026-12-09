@@ -156,6 +156,15 @@ test('Order-status bypass handles order tracking and angry delivery messages wit
   );
 });
 
+test('Internal ticket reply draft can use supplied order facts without changing customer order bypass defaults', async () => {
+  const question='Customer message: My order is late. Known latest order facts: ID DB10231; status shipped; courier Delhivery; AWB DL883201. Draft a concise customer-facing reply.';
+  let calls=0; let captured='';
+  const draft=await answerOptimized(question,{bypassOrderStatus:false,systemInstructionAppend:' Use explicit order record facts only.',callLlmImpl:async({systemPrompt})=>{calls++;captured=systemPrompt;return{text:'Your order is marked shipped with Delhivery. We can check the latest update.',inputTokens:80,outputTokens:20};}});
+  assert.equal(calls,1); assert.equal(draft.bypassed,false); assert.ok(draft.retrieved_ids.length>0); assert.match(captured,/Use explicit order record facts only/);
+  const ordinary=await answerOptimized('Where is my order DB10231?',{callLlmImpl:async()=>{throw new Error('Default status questions remain bypassed.');}});
+  assert.equal(ordinary.model,'bypass');
+});
+
 test('Baseline sends full KB while Optimized sends compact retrieved KB and calculates INR cost', async () => {
   let baselinePromptLen = 0;
   let optimizedPromptLen = 0;

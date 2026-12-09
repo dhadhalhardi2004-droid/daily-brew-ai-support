@@ -4,6 +4,14 @@ JavaScript / Node.js implementation of the Daily Brew assignment covering:
 - **Part B (Mandatory):** *Brew Buddy* AI assistant cost & quality optimization using Gemini API (`@google/genai`), BM25 + Hinglish retrieval, and safe order-status bypass.
 - **Part C:** *"Where is my order?"* internal customer support dashboard using Express, SQLite (`better-sqlite3`), and vanilla HTML/CSS/JS.
 
+### Product workspace upgrade
+
+Part C now includes **Overview, Orders, Customers, Support Inbox, Brew Buddy AI, Analytics, Knowledge Base, and Settings**. It preserves the assignment workflows and adds SQLite-backed metrics, bounded order pagination, customer profiles, transparent rule-based ticket priority, saved reply history, AI source excerpts, and persisted answer feedback. Ticket reply suggestions use a constrained AI draft mode and remain editable. The interface uses a responsive warm coffee palette and works as an internal operations prototype.
+
+The order detail timeline shows only the actual creation date and current recorded status; no shipment events are fabricated. Charts use database aggregations, while evaluation analytics read the saved result JSON and label incomplete runs as partial. Knowledge Base is read-only over root `/kb` JSON entries. Feedback informs analytics only and does not train the model.
+
+`npm start` launches the Part B Brew Buddy API on loopback port 3101 and Part C on port 3000. The two code trees remain decoupled and communicate over HTTP. Gemini is called only by the server. Authentication, agent permissions, live courier connections, and sending through WhatsApp/email are out of scope; do not expose this prototype publicly without access controls.
+
 ---
 
 ## 1. Run It in Under 5 Minutes
@@ -26,12 +34,12 @@ npm run setup:part-c
 # 4. Run all automated tests (offline, no API key needed)
 npm test
 
-# 5. Start Part C Support Dashboard
+# 5. Start the operations workspace and local Brew Buddy service
 npm start
 # Open http://localhost:3000
 ```
 
-Environment variables: `GEMINI_API_KEY` is required only for live Part B calls. `GEMINI_BASELINE_MODEL` and `GEMINI_OPTIMIZED_MODEL` optionally override model IDs; `USD_TO_INR` sets the estimate conversion rate; `GEMINI_TIMEOUT_MS` sets the per-request timeout; `PORT` sets the Part C server port; and `DB_PATH` optionally overrides the SQLite file location. Defaults are listed in [.env.example](.env.example).
+Environment variables: `GEMINI_API_KEY` is required only for live Gemini answers/evaluation. `GEMINI_BASELINE_MODEL` and `GEMINI_OPTIMIZED_MODEL` optionally override model IDs; `USD_TO_INR` sets the estimate conversion rate; `GEMINI_TIMEOUT_MS` sets the per-request timeout; `PORT` sets the Part C server port; `BREW_BUDDY_PORT` sets the local AI service port; `BREW_BUDDY_URL` configures the Part C proxy target; and `DB_PATH` optionally overrides the SQLite file location. Defaults are listed in [.env.example](.env.example).
 
 To run **Part B** live evaluation against the Gemini API (requires a valid `GEMINI_API_KEY` in `.env`):
 ```bash
@@ -52,7 +60,8 @@ Part B and Part C are cleanly separated with zero cross-imports:
 /
 ├── kb/                      # 5 mandatory + 13 custom structured JSON KB entries
 ├── eval/                    # 15 test questions, expected.md, and runEval.js
-├── part-b/                  # Brew Buddy (baseline.js, optimized.js, retriever.js, bypass.js)
+├── start.js                 # Launches Part B + Part C without source-tree cross-imports
+├── part-b/                  # Brew Buddy API, baseline.js, optimized.js, retriever.js, bypass.js
 ├── part-c/                  # Order Support Tool (CSV generator, SQLite DB, Express API, UI)
 │   ├── data/                # orders.csv (1,000 rows), tickets.csv (90 rows), dailybrew.sqlite
 │   ├── scripts/             # generateCsv.js, seedDb.js
@@ -87,14 +96,14 @@ $$\text{Est. cost per 1,000 questions (₹)} = \left(\frac{\sum \text{Cost per s
 
 ### Latest Evaluation Run (9 Dec 2026)
 
-Both result files now contain one record for each of the 15 unique questions. The run resumed earlier successful results. Requests requiring Gemini then failed with `ENOTFOUND generativelanguage.googleapis.com`; no successful provider response was fabricated. Deterministic no-KB fallbacks and order bypasses completed without Gemini. The figures below average successful answers only and are **not** a full 15-question comparison. Costs use published standard paid rates; per-1,000 values extrapolate from each successful subset.
+Both result files contain one record for each of the 15 unique questions. The baseline has 6 successful answers and 9 provider quota failures. The optimized run completed all 15 questions, including deterministic fallbacks and 5 order-status bypasses. No missing baseline answers are treated as successes. Costs use published standard paid rates; per-1,000 values extrapolate from each version's successful records. The baseline is a partial benchmark; the optimized run is complete.
 
-| Version | Avg input tokens | Avg output tokens | Est. cost per 1,000 questions (₹) | Avg latency (s) | Good answers (completed subset) |
+| Version | Avg input tokens | Avg output tokens | Est. cost per 1,000 questions (₹) | Avg latency (s) | Good answers |
 |---|---:|---:|---:|---:|---:|
 | Baseline (`gemini-3.5-flash`, full KB; 6 success, 9 failed) | 2,053.5 | 57.5 | ₹305.81 | 9.72 | 5/6 completed |
-| Optimized (`gemini-3.5-flash-lite` + BM25 + bypass; 9 success, 6 failed) | 122.9 | 14.9 | ₹6.30 | 2.77 | 9/9 completed |
+| Optimized (`gemini-3.5-flash-lite` + BM25 + bypass; 15 success, 0 failed) | 195.9 | 33.6 | ₹12.13 | 2.46 | 15/15 |
 
-Good-answer counts are manual checks of completed answers against [eval/expected.md](eval/expected.md); failed questions are excluded. Baseline Q6 included an invented support email and hours, so it was marked bad. The saved failures can be retried with `npm run eval`; successful answers resume without duplication. Raw answers and usage records are saved in `part-b/results/`.
+Good-answer counts are manual checks of completed answers against [eval/expected.md](eval/expected.md); failed baseline questions are excluded. Baseline Q6 included an invented support email and hours, so it was marked bad. All 15 optimized answers were checked against the criteria and marked good. The 9 baseline failures can be retried with `npm run eval`; successful answers resume without duplication. Raw answers and usage records are saved in `part-b/results/`.
 
 ---
 
@@ -107,6 +116,15 @@ Good-answer counts are manual checks of completed answers against [eval/expected
 | `GET` | `/api/tickets?status=open\|resolved\|all` | Lists tickets enriched with the customer's latest order, status-based suggested reply, and flags |
 | `POST` | `/api/tickets/:ticketId/reply` | Persists edited `replyText` (`sent_reply`, `replied_at`) and optionally resolves the ticket (`markResolved`) |
 | `GET` | `/api/flags?days=7` | Lists orders `shipped` more than `days` ago and customers with `> 1` open ticket |
+| `GET` | `/api/overview` | Real SQLite KPIs, status counts, monthly revenue, recent orders and tickets |
+| `GET` | `/api/orders?status=all&page=1&limit=25&delayed=false` | Paginated newest-first orders with status and delayed filters |
+| `GET` | `/api/customers?q=&page=1&limit=25` | Customer aggregation searchable by name, phone, or order ID |
+| `GET` | `/api/customers/:phone` | Customer profile, full order history, and ticket history |
+| `GET` | `/api/analytics` | Business metrics, partial/complete evaluation metrics, and AI feedback counts |
+| `GET` | `/api/knowledge-base?q=&category=` | Read-only search across root JSON knowledge entries |
+| `POST` | `/api/brew-buddy/answer` | Proxies to the separate loopback Part B service and returns retrieved source metadata |
+| `POST` | `/api/brew-buddy/feedback` | Persists helpful/not-helpful feedback and source IDs to SQLite |
+| `GET` | `/api/tickets/:ticketId/replies` | Returns persisted reply history |
 
 ### Key Behavior & Rules
 - **Seed integrity:** Preserves `DB10231`–`DB10234` and `T501`–`T502` verbatim while expanding `orders.csv` to 1,000 rows and `tickets.csv` to 90 rows.
@@ -114,6 +132,13 @@ Good-answer counts are manual checks of completed answers against [eval/expected
 - **Flags:**
   1. `status = 'shipped'` and `created_at` older than 7 days (`created_at` is used as the timestamp since the CSV schema has no separate `shipped_at` column).
   2. Customers with `COUNT(*) > 1` where `tickets.status = 'open'`.
+
+Customer and analytics routes use parameterized SQLite queries. Pagination is bounded to 100 rows. Ticket priority is a documented text/order rule with a displayed reason, not a machine-learning score. The app initializes `ticket_replies` and `ai_feedback` tables safely using `CREATE TABLE IF NOT EXISTS`.
+
+### Screenshots
+
+- Desktop overview: **not captured yet**.
+- 375 px mobile layout: **not captured yet**.
 
 ---
 
@@ -149,6 +174,9 @@ To launch Daily Brew in **Dubai** (AED prices, faster local delivery windows, En
   - `orders.csv` has `created_at` but no `shipped_at` timestamp, so the `> 7 days shipped` flag measures from `created_at`.
   - Hinglish retrieval uses a curated synonym map rather than multilingual embeddings, which could miss unseen regional slang.
   - Part C "Send Reply" persists replies to SQLite as an internal workflow simulation without connecting to live WhatsApp/email APIs.
+  - Brew Buddy chat and AI ticket suggestions require a working Gemini key; deterministic order reply templates work without Gemini.
+  - Authentication, agent assignment, live courier status, and external messaging are not implemented.
+  - Automated checks do not replace a manual browser walkthrough at desktop and mobile sizes.
 - **With another week:**
   - Add an LLM-as-judge script alongside manual grading in `eval/runEval.js` and add response caching for repeated FAQ phrasings.
   - Add a `shipped_at` column + webhook listener from Delhivery/BlueDart for real-time courier status updates.

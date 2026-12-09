@@ -11,10 +11,12 @@
     "eval:baseline": "node part-b/src/baseline.js",
     "eval:optimized": "node part-b/src/optimized.js",
     "eval": "node eval/runEval.js",
+    "start:part-c": "node part-c/src/server.js",
+    "start:brew-buddy": "node part-b/src/apiServer.js",
     "generate-data": "node part-c/scripts/generateCsv.js",
     "seed": "node part-c/scripts/seedDb.js",
     "setup:part-c": "npm run generate-data && npm run seed",
-    "start": "node part-c/src/server.js",
+    "start": "node start.js",
     "test": "node --test part-b/tests/*.test.js part-c/tests/*.test.js"
   },
   "dependencies": {

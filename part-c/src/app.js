@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createOrdersRouter } from './routes/orders.js';
 import { createTicketsRouter } from './routes/tickets.js';
 import { createFlagsRouter } from './routes/flags.js';
+import { createIntelligenceRouter } from './routes/intelligence.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,6 +35,7 @@ export function createApp(db, { getReferenceDate = () => new Date() } = {}) {
   app.use('/api/orders', createOrdersRouter(db, { getReferenceDate }));
   app.use('/api/tickets', createTicketsRouter(db, { getReferenceDate }));
   app.use('/api/flags', createFlagsRouter(db, { getReferenceDate }));
+  app.use('/api', createIntelligenceRouter(db, { getReferenceDate }));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API route not found.' });

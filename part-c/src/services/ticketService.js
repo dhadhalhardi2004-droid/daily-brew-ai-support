@@ -27,11 +27,15 @@ function enrichTicket(db, ticket, openCountsMap, { referenceDate = new Date(), s
     latestOrder,
     isStaleShipment: staleShipment,
   });
+  const angry = /\b(refund|never got|unacceptable|angry|terrible|worst|complaint|again|not received|charged twice|damaged)\b/i.test(ticket.message);
+  const priority = angry || multipleOpenTickets || staleShipment ? 'high' : latestOrder?.status === 'shipped' ? 'medium' : 'low';
 
   return {
     ...ticket,
     latestOrder,
     suggestedReply,
+    priority,
+    priorityReason: angry ? 'Customer message contains escalation language' : multipleOpenTickets ? 'Customer has multiple open tickets' : staleShipment ? 'Latest order remains shipped beyond 7 days' : priority === 'medium' ? 'Order is in transit' : 'Routine support request',
     flags: {
       staleShipment,
       multipleOpenTickets,
@@ -61,7 +65,7 @@ export function listTickets(db, { status = 'open', referenceDate = new Date(), s
 export function saveTicketReply(
   db,
   ticketId,
-  { replyText, markResolved = true, referenceDate = new Date(), staleDays = 7 } = {}
+  { replyText, markResolved = true, statusAfter = null, referenceDate = new Date(), staleDays = 7 } = {}
 ) {
   const existing = db.prepare('SELECT * FROM tickets WHERE ticket_id = ?').get(ticketId);
   if (!existing) {
@@ -77,16 +81,30 @@ export function saveTicketReply(
     throw err;
   }
 
-  const nextStatus = markResolved ? 'resolved' : existing.status;
+  if (statusAfter !== null && !['open','resolved'].includes(statusAfter)) {
+    const err = new Error('Ticket status must be open or resolved.'); err.statusCode=400; throw err;
+  }
+  const nextStatus = statusAfter || (markResolved ? 'resolved' : existing.status);
   const repliedAt = referenceDate.toISOString().slice(0, 19);
 
-  db.prepare(
+  const persist = db.transaction(() => {
+    db.prepare('INSERT INTO ticket_replies(ticket_id,reply_text,created_at,status_after) VALUES(?,?,?,?)')
+      .run(ticketId, trimmed, repliedAt, nextStatus);
+    db.prepare(
     'UPDATE tickets SET sent_reply = ?, replied_at = ?, status = ? WHERE ticket_id = ?'
-  ).run(trimmed, repliedAt, nextStatus, ticketId);
+    ).run(trimmed, repliedAt, nextStatus, ticketId);
+  });
+  persist();
 
   const updated = db.prepare('SELECT * FROM tickets WHERE ticket_id = ?').get(ticketId);
   const openCountsMap = getOpenTicketCountsMap(db);
   return enrichTicket(db, updated, openCountsMap, { referenceDate, staleDays });
+}
+
+export function listTicketReplies(db, ticketId) {
+  const exists = db.prepare('SELECT 1 FROM tickets WHERE ticket_id=?').get(ticketId);
+  if (!exists) throw Object.assign(new Error(`Ticket ${ticketId} not found.`), { statusCode:404 });
+  return db.prepare('SELECT id,ticket_id,reply_text,created_at,status_after FROM ticket_replies WHERE ticket_id=? ORDER BY created_at DESC,id DESC').all(ticketId);
 }
 
 export function getRepeatOpenTicketCustomers(db, { referenceDate = new Date(), staleDays = 7 } = {}) {

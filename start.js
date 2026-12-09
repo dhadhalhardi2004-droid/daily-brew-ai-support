@@ -1,0 +1,13 @@
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root=path.dirname(fileURLToPath(import.meta.url));
+const children=[
+  spawn(process.execPath,[path.join(root,'part-b/src/apiServer.js')],{cwd:root,stdio:'inherit',env:process.env}),
+  spawn(process.execPath,[path.join(root,'part-c/src/server.js')],{cwd:root,stdio:'inherit',env:process.env}),
+];
+let stopping=false;
+function stop(code=0){if(stopping)return;stopping=true;for(const child of children)if(child.exitCode===null)child.kill('SIGTERM');setTimeout(()=>process.exit(code),100).unref();}
+for(const child of children){child.on('error',err=>{console.error('Failed to start a Daily Brew service:',err.message);stop(1);});child.on('exit',code=>{if(!stopping){console.error('A Daily Brew service exited unexpectedly.');stop(code||1);}});}
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>stop(0));

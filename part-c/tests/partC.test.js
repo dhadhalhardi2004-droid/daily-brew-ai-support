@@ -8,6 +8,8 @@ import { seedDatabase } from '../scripts/seedDb.js';
 import { createApp } from '../src/app.js';
 import { parseCsv } from '../src/csv.js';
 import { buildSuggestedReply } from '../src/services/replyTemplates.js';
+import { getOverview, listOrders, listCustomers, getCustomer, getAnalytics, searchKnowledgeBase } from '../src/services/intelligenceService.js';
+import { listTicketReplies, listTickets, saveTicketReply } from '../src/services/ticketService.js';
 
 const REF_DATE = new Date('2026-12-08T12:00:00');
 
@@ -227,13 +229,31 @@ test('Ticket list includes missing-order fallback and reply endpoint edits/persi
       const homeRes = await fetch(`${baseUrl}/`);
       assert.equal(homeRes.status, 200);
       const homeHtml = await homeRes.text();
-      assert.ok(homeHtml.includes('Daily Brew Support Desk'));
+      assert.ok(homeHtml.includes('Customer Support &amp; Intelligence'));
 
       const healthRes = await fetch(`${baseUrl}/api/health`);
       assert.equal(healthRes.status, 200);
       const healthBody = await healthRes.json();
       assert.equal(healthBody.ok, true);
       assert.equal(healthBody.counts.orders, 1000);
+
+      const overview=await (await fetch(`${baseUrl}/api/overview`)).json();
+      assert.equal(overview.metrics.total_orders,1000);
+      assert.equal(overview.metrics.revenue,ctx.db.prepare('SELECT SUM(total) n FROM orders').get().n);
+      const page=await (await fetch(`${baseUrl}/api/orders?page=1&limit=7&status=delivered`)).json();
+      assert.equal(page.orders.length,7); assert.ok(page.orders.every(o=>o.status==='delivered'));
+      const customers=await (await fetch(`${baseUrl}/api/customers?q=DB10231`)).json();
+      assert.ok(customers.customers.some(c=>c.phone==='9876500011'));
+      const profile=await (await fetch(`${baseUrl}/api/customers/9876500011`)).json();
+      assert.equal(profile.profile.total_orders,customers.customers.find(c=>c.phone==='9876500011').total_orders);
+      const kb=await (await fetch(`${baseUrl}/api/knowledge-base?q=caffeine`)).json();
+      assert.ok(kb.entries.some(e=>e.id==='kb-005'));
+      const badFeedback=await fetch(`${baseUrl}/api/brew-buddy/feedback`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:'x',answer:'y',helpful:'yes'})});
+      assert.equal(badFeedback.status,400);
+      const feedback=await fetch(`${baseUrl}/api/brew-buddy/feedback`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:'How to brew?',answer:'Use cold water.',helpful:true,retrieved_ids:['kb-002']})});
+      assert.equal(feedback.status,201);
+      const aiMetrics=await (await fetch(`${baseUrl}/api/analytics`)).json();
+      assert.equal(aiMetrics.ai.feedback_count,1);
 
       // Check open tickets include missing-order ticket T... for 9999988888
       const listRes = await fetch(`${baseUrl}/api/tickets?status=open`);
@@ -276,6 +296,12 @@ test('Ticket list includes missing-order fallback and reply endpoint edits/persi
       const resolvedList = await (await fetch(`${baseUrl}/api/tickets?status=resolved`)).json();
       const savedT501 = resolvedList.tickets.find((t) => t.ticket_id === 'T501');
       assert.equal(savedT501.sent_reply, 'Hi Asha, your order update has been shared.');
+      const history=await (await fetch(`${baseUrl}/api/tickets/T501/replies`)).json();
+      assert.equal(history.replies.length,2);
+      const reopen=await fetch(`${baseUrl}/api/tickets/T501/reply`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({replyText:'Reopen for follow-up',statusAfter:'open'})});
+      assert.equal((await reopen.json()).ticket.status,'open');
+      const invalidStatus=await fetch(`${baseUrl}/api/tickets/T501/reply`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({replyText:'Bad status',statusAfter:'pending'})});
+      assert.equal(invalidStatus.status,400);
 
       // Error handling checks
       const emptySearch = await fetch(`${baseUrl}/api/orders/search?q=`);
@@ -305,4 +331,59 @@ test('Ticket list includes missing-order fallback and reply endpoint edits/persi
     ctx.db.close();
     fs.rmSync(ctx.tmpDir, { recursive: true, force: true });
   }
+});
+
+test('Overview, paginated order filters, and real database metrics return consistent records', () => {
+  const ctx=createTestContext();
+  try {
+    const overview=getOverview(ctx.db,{referenceDate:REF_DATE});
+    assert.equal(overview.metrics.total_orders,1000);
+    assert.equal(overview.metrics.revenue,ctx.db.prepare('SELECT SUM(total) n FROM orders').get().n);
+    assert.equal(overview.metrics.open_tickets,ctx.db.prepare("SELECT COUNT(*) n FROM tickets WHERE status='open'").get().n);
+    assert.ok(overview.orders_by_status.reduce((n,x)=>n+x.count,0)===1000);
+    const first=listOrders(ctx.db,{page:1,limit:10,referenceDate:REF_DATE});
+    assert.equal(first.orders.length,10); assert.equal(first.total,1000); assert.ok(first.orders[0].created_at>=first.orders[1].created_at);
+    const second=listOrders(ctx.db,{page:2,limit:10,referenceDate:REF_DATE}); assert.notEqual(first.orders[0].order_id,second.orders[0].order_id);
+    const delivered=listOrders(ctx.db,{status:'delivered',limit:100,referenceDate:REF_DATE}); assert.ok(delivered.orders.every(o=>o.status==='delivered'));
+    const delayed=listOrders(ctx.db,{delayed:true,referenceDate:REF_DATE}); assert.ok(delayed.orders.every(o=>o.status==='shipped'&&o.is_stale_shipment));
+  } finally {ctx.db.close();fs.rmSync(ctx.tmpDir,{recursive:true,force:true});}
+});
+
+test('Customer aggregation, profile history, and search use actual orders and tickets', () => {
+  const ctx=createTestContext();
+  try {
+    const found=listCustomers(ctx.db,{q:'DB10231',referenceDate:REF_DATE});
+    assert.ok(found.customers.some(c=>c.phone==='9876500011'));
+    const customer=found.customers.find(c=>c.phone==='9876500011');
+    assert.ok(customer.total_orders>=2); assert.ok(customer.repeat_customer);
+    const profile=getCustomer(ctx.db,'+91 9876500011');
+    assert.equal(profile.profile.phone,'9876500011');
+    assert.equal(profile.orders[0].order_id,ctx.db.prepare('SELECT order_id FROM orders WHERE customer_phone=? ORDER BY created_at DESC LIMIT 1').get('9876500011').order_id);
+    assert.ok(profile.tickets.some(t=>t.ticket_id==='T501'));
+    assert.equal(getCustomer(ctx.db,'9999999999'),null);
+  } finally {ctx.db.close();fs.rmSync(ctx.tmpDir,{recursive:true,force:true});}
+});
+
+test('Analytics reports saved evaluation completion accurately and knowledge search stays linked to JSON KB', () => {
+  const ctx=createTestContext();
+  try {
+    const analytics=getAnalytics(ctx.db,{referenceDate:REF_DATE});
+    assert.equal(analytics.business.total_orders,1000);
+    for(const version of ['baseline','optimized']) assert.ok(analytics.ai.results[version].recorded<=15 && analytics.ai.results[version].successes<=analytics.ai.results[version].recorded);
+    const entries=searchKnowledgeBase(ctx.db,{q:'caffeine'});
+    assert.ok(entries.length>0); assert.ok(entries.every(e=>e.used_by_brew_buddy&&e.text.toLowerCase().includes('caffeine')));
+    assert.equal(searchKnowledgeBase(ctx.db,{category:'nonexistent'}).length,0);
+  } finally {ctx.db.close();fs.rmSync(ctx.tmpDir,{recursive:true,force:true});}
+});
+
+test('Ticket rule priority is transparent and reply history persists each edit', () => {
+  const ctx=createTestContext();
+  try {
+    const ticket=listTickets(ctx.db,{status:'open',referenceDate:REF_DATE}).find(t=>t.ticket_id==='T501');
+    assert.equal(ticket.priority,'high'); assert.match(ticket.priorityReason,/multiple open|escalation|shipped/i);
+    saveTicketReply(ctx.db,'T501',{replyText:'First draft saved',markResolved:false,referenceDate:REF_DATE});
+    saveTicketReply(ctx.db,'T501',{replyText:'Final reply sent',markResolved:true,referenceDate:new Date('2026-12-09T12:00:00')});
+    const history=listTicketReplies(ctx.db,'T501');
+    assert.equal(history.length,2); assert.equal(history[0].reply_text,'Final reply sent'); assert.equal(history[0].status_after,'resolved');
+  } finally {ctx.db.close();fs.rmSync(ctx.tmpDir,{recursive:true,force:true});}
 });

@@ -35,13 +35,13 @@ export function buildOptimizedPrompt(entries) {
  */
 export async function answerOptimized(
   question,
-  { callLlmImpl = callGemini, model = OPTIMIZED_MODEL, entries = null, topK = 3 } = {}
+  { callLlmImpl = callGemini, model = OPTIMIZED_MODEL, entries = null, topK = 3, bypassOrderStatus = true, systemInstructionAppend = '' } = {}
 ) {
   const startMs = performance.now();
 
   // Step 1: Safe order-status bypass
   const bypass = detectOrderStatusBypass(question);
-  if (bypass.matched) {
+  if (bypass.matched && bypassOrderStatus) {
     const latencyS = Number(((performance.now() - startMs) / 1000).toFixed(4));
     return {
       question,
@@ -81,7 +81,7 @@ export async function answerOptimized(
   }
 
   // Step 3: Call Gemini with compact retrieved snippets
-  const systemPrompt = buildOptimizedPrompt(selectedEntries);
+  const systemPrompt = `${buildOptimizedPrompt(selectedEntries)}${systemInstructionAppend}`;
   const { text, inputTokens, outputTokens } = await callLlmImpl({
     systemPrompt,
     userPrompt: question,

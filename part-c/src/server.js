@@ -6,7 +6,7 @@ const PORT = Number(process.env.PORT || 3000);
 const db = openDatabase(DEFAULT_DB_PATH);
 const app = createApp(db);
 
-const server = app.listen(PORT, () => {
+const server = app.listen(PORT, '127.0.0.1', () => {
   console.log(`Daily Brew Support Tool listening at http://localhost:${PORT}`);
 });
 

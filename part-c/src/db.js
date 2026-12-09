@@ -42,6 +42,25 @@ CREATE INDEX IF NOT EXISTS idx_orders_awb           ON orders (awb);
 CREATE INDEX IF NOT EXISTS idx_orders_status_date   ON orders (status, created_at);
 CREATE INDEX IF NOT EXISTS idx_tickets_phone_status ON tickets (customer_phone, status);
 CREATE INDEX IF NOT EXISTS idx_tickets_status_date  ON tickets (status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS ticket_replies (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ticket_id TEXT NOT NULL REFERENCES tickets(ticket_id) ON DELETE CASCADE,
+  reply_text TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  status_after TEXT NOT NULL CHECK (status_after IN ('open', 'resolved'))
+);
+CREATE INDEX IF NOT EXISTS idx_ticket_replies_ticket_date ON ticket_replies (ticket_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS ai_feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  question TEXT NOT NULL,
+  answer TEXT NOT NULL,
+  helpful INTEGER NOT NULL CHECK (helpful IN (0, 1)),
+  retrieved_ids TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ai_feedback_created ON ai_feedback (created_at DESC);
 `;
 
 export function openDatabase(dbPath = DEFAULT_DB_PATH) {
@@ -50,6 +69,7 @@ export function openDatabase(dbPath = DEFAULT_DB_PATH) {
   }
   const db = new Database(dbPath);
   db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
   db.exec(SCHEMA_SQL);
   return db;
 }

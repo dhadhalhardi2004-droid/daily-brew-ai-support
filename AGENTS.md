@@ -3,7 +3,7 @@
 ## Project Overview
 This repository implements the Daily Brew take-home assignment in **JavaScript (ES6+ ES Modules)** on **Node.js 20+**:
 - **Part B (`part-b/`, `kb/`, `eval/`)**: Brew Buddy AI assistant optimization (baseline vs. retrieval + order-status bypass) and evaluation.
-- **Part C (`part-c/`)**: Internal "Where is my order?" support tool using Express, SQLite (`better-sqlite3`), and vanilla HTML/CSS/JS.
+- **Part C (`part-c/`)**: Internal customer support and intelligence workspace using Express, SQLite (`better-sqlite3`), and vanilla HTML/CSS/JS.
 
 ## Stack & Conventions
 - **Language**: JavaScript only (ES Modules `"type": "module"`). Do **not** add Python or TypeScript files.
@@ -15,6 +15,7 @@ This repository implements the Daily Brew take-home assignment in **JavaScript (
 ## Clean Separation Rules
 - Keep **Part B** and **Part C** decoupled: no cross-imports between `part-b/` and `part-c/`.
 - Keep `/kb` and `/eval` at the repository root as specified in `assignment.md`.
+- Keep Part B and Part C source trees independent. Connect the separately launched services over HTTP; do not import one source tree from the other.
 
 ## Guardrails (What NOT to Do)
 - **Never commit secrets or `.env`** — use `.env.example` only.
@@ -27,5 +28,6 @@ This repository implements the Daily Brew take-home assignment in **JavaScript (
 - Install dependencies: `npm install`
 - Run tests: `npm test`
 - Seed Part C database: `npm run seed` (or `npm run setup:part-c` to regenerate CSVs + seed)
-- Start Part C server: `npm start`
+- Start both local app services: `npm start` (Part C UI/API on port 3000; Part B AI API on loopback port 3101)
+- Start a service alone for development: `npm run start:part-c` or `npm run start:brew-buddy`
 - Run Part B evaluation (requires `GEMINI_API_KEY` in `.env`): `npm run eval`

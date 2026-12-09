@@ -107,7 +107,7 @@ function renderOrdersTable(orders, matchedOrderId = null) {
       return `
         <tr class="${highlight}">
           <td>
-            <strong class="mono">${escapeHtml(o.order_id)}</strong>
+            <button type="button" class="order-detail-btn mono" data-order-id="${escapeHtml(o.order_id)}">${escapeHtml(o.order_id)}</button>
             ${matchedPill}
           </td>
           <td>${formatDateTime(o.created_at)}</td>
@@ -335,6 +335,7 @@ function renderTicketCard(ticket) {
             <span class="badge badge-channel">${escapeHtml(ticket.channel)}</span>
             ${renderStatusBadge(ticket.status)}
             <span class="customer-sub">${formatDateTime(ticket.created_at)}</span>
+            <span class="badge badge-priority-${escapeHtml(ticket.priority || 'low')}" title="Rule: ${escapeHtml(ticket.priorityReason || 'Routine support request')}">${escapeHtml(ticket.priority || 'low')} priority</span>
           </div>
           <div class="ticket-customer-line">
             <strong>${escapeHtml(customerName)}</strong> · <span class="mono">${escapeHtml(ticket.customer_phone)}</span>
@@ -358,16 +359,17 @@ function renderTicketCard(ticket) {
             <label for="reply-${escapeHtml(ticket.ticket_id)}">Suggested Reply (editable)</label>
             <span class="reply-basis-tag">${escapeHtml(basisLabel)}</span>
           </div>
-          <button type="button" class="btn btn-ghost btn-sm reset-reply-btn">Reset to suggested</button>
+          <div class="reply-tools"><button type="button" class="btn btn-secondary btn-sm generate-reply-btn">Generate AI suggestion</button><button type="button" class="btn btn-ghost btn-sm reset-reply-btn">Reset to template</button></div>
         </div>
         <textarea id="reply-${escapeHtml(ticket.ticket_id)}">${escapeHtml(initialTextareaValue)}</textarea>
+        <div class="draft-sources muted" hidden></div>
         <div class="inline-feedback ticket-feedback" hidden></div>
         ${savedNotice}
+        <button type="button" class="btn btn-ghost btn-sm reply-history-btn" data-ticket-id="${escapeHtml(ticket.ticket_id)}">View reply history</button>
+        <div class="reply-history" data-history-for="${escapeHtml(ticket.ticket_id)}" hidden></div>
         <div class="reply-actions">
-          <label class="resolve-check">
-            <input type="checkbox" class="resolve-checkbox" ${ticket.status === 'open' ? 'checked' : ''} />
-            Mark ticket as resolved on send
-          </label>
+          <label class="status-after-label">Status after saving <select class="status-after"><option value="open" ${ticket.status==='open'?'selected':''}>Open / pending</option><option value="resolved" ${ticket.status==='resolved'?'selected':''}>Resolved</option></select></label>
+          <button type="button" class="btn btn-secondary btn-sm copy-reply-btn">Copy reply</button>
           <button type="button" class="btn btn-primary btn-sm send-reply-btn">
             ${ticket.status === 'resolved' ? 'Update Saved Reply' : 'Send Reply'}
           </button>
@@ -546,8 +548,136 @@ async function refreshDashboard() {
   await Promise.all([loadFlagsAndHealth(), loadTickets()]);
 }
 
+function drawBars(items, key, value, formatter = (x) => Number(x).toLocaleString('en-IN')) {
+  if (!items?.length) return '<div class="empty-state">No recorded data for this view yet.</div>';
+  const max = Math.max(1, ...items.map((x) => Number(x[value]) || 0));
+  return items.map((x) => `<div class="bar-row"><span>${escapeHtml(x[key])}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(2,(Number(x[value])||0)/max*100)}%"></div></div><span class="bar-value">${escapeHtml(formatter(x[value]))}</span></div>`).join('');
+}
+
+function activatePage(page) {
+  document.querySelectorAll('[data-page-content]').forEach((el) => { el.hidden = el.dataset.pageContent !== page; });
+  document.querySelectorAll('.nav-link[data-page]').forEach((el) => el.classList.toggle('active', el.dataset.page === page));
+  if (page === 'overview') loadOverview();
+  if (page === 'orders') loadOrderPage();
+  if (page === 'customers') loadCustomers();
+  if (page === 'analytics') loadAnalytics();
+  if (page === 'knowledge-base') loadKnowledgeBase();
+  if (page === 'inbox') loadTickets();
+}
+
+async function loadOverview() {
+  try {
+    const data = await apiFetch('/api/overview');
+    const m = data.metrics;
+    document.getElementById('stat-orders').textContent = Number(m.total_orders).toLocaleString('en-IN');
+    document.getElementById('stat-open-tickets').textContent = Number(m.open_tickets).toLocaleString('en-IN');
+    document.getElementById('stat-stale').textContent = Number(m.delayed_shipments).toLocaleString('en-IN');
+    document.getElementById('stat-revenue').textContent = formatInr(m.revenue);
+    document.getElementById('stat-delivered').textContent = Number(m.delivered||0).toLocaleString('en-IN');
+    document.getElementById('stat-in-transit').textContent = Number(m.in_transit||0).toLocaleString('en-IN');
+    document.getElementById('overview-status-chart').innerHTML = drawBars(data.orders_by_status,'status','count');
+    document.getElementById('overview-revenue-chart').innerHTML = drawBars(data.revenue_by_month,'month','amount',formatInr);
+    document.getElementById('recent-orders').innerHTML = renderOrdersTable(data.recent_orders);
+    document.getElementById('recent-tickets').innerHTML = data.recent_tickets.length ? `<div class="activity-list">${data.recent_tickets.map(t=>`<div class="activity-row"><strong>${escapeHtml(t.ticket_id)}</strong><span>${escapeHtml(t.message)}</span>${renderStatusBadge(t.status)}</div>`).join('')}</div>` : '<div class="empty-state">No ticket activity yet.</div>';
+  } catch (err) { showToast(`Overview failed: ${err.message}`,'error'); }
+}
+
+let orderPage = 1;
+async function loadOrderPage() {
+  const status = document.getElementById('orders-status').value;
+  const delayed = document.getElementById('orders-delayed').checked;
+  try {
+    const data = await apiFetch(`/api/orders?page=${orderPage}&limit=25&status=${encodeURIComponent(status)}&delayed=${delayed}`);
+    document.getElementById('orders-table').innerHTML = renderOrdersTable(data.orders);
+    document.getElementById('orders-count').textContent = `${data.total.toLocaleString('en-IN')} orders`;
+    document.getElementById('orders-page-note').textContent = `Page ${data.page} of ${Math.max(1,data.pages)}`;
+    document.getElementById('orders-prev').disabled = data.page <= 1;
+    document.getElementById('orders-next').disabled = data.page >= data.pages;
+  } catch (err) { document.getElementById('orders-table').innerHTML = `<div class="inline-feedback error">${escapeHtml(err.message)}</div>`; }
+}
+
+let customerPage = 1;
+async function loadCustomers() {
+  const q = document.getElementById('customer-search').value.trim();
+  const target = document.getElementById('customers-table');
+  target.innerHTML = '<div class="loading-state">Loading customer summaries…</div>';
+  try {
+    const data = await apiFetch(`/api/customers?q=${encodeURIComponent(q)}&page=${customerPage}&limit=25`);
+    target.innerHTML = data.customers.length ? `<div class="table-wrap"><table><thead><tr><th>Customer</th><th>Phone</th><th>Orders</th><th>Total spend</th><th>Latest order</th><th>Open tickets</th><th>Signals</th><th></th></tr></thead><tbody>${data.customers.map(c=>`<tr><td><strong>${escapeHtml(c.name)}</strong></td><td class="mono">${escapeHtml(c.phone)}</td><td>${c.total_orders}</td><td>${formatInr(c.total_spend)}</td><td>${formatDateTime(c.latest_order_at)}</td><td>${c.open_tickets}</td><td>${c.repeat_customer?'<span class="badge badge-channel">Repeat</span>':''} ${c.delayed_order?'<span class="badge badge-flag-stale">Delayed</span>':''} ${c.unresolved_complaint?'<span class="badge badge-open">Open issue</span>':''}</td><td><button class="btn btn-secondary btn-sm customer-detail-btn" data-phone="${escapeHtml(c.phone)}">View</button></td></tr>`).join('')}</tbody></table></div><div class="pagination"><button id="customer-prev" class="btn btn-secondary btn-sm" ${data.page<=1?'disabled':''}>Previous</button><span>Page ${data.page} of ${Math.max(1,data.pages)} · ${data.total} customers</span><button id="customer-next" class="btn btn-secondary btn-sm" ${data.page>=data.pages?'disabled':''}>Next</button></div>` : '<div class="empty-state">No customers match this search.</div>';
+  } catch(err) { target.innerHTML=`<div class="inline-feedback error">${escapeHtml(err.message)}</div>`; }
+}
+
+async function loadCustomerDetail(phone) {
+  const box = document.getElementById('customer-detail'); box.innerHTML='<div class="loading-state">Loading customer profile…</div>';
+  try {
+    const data=await apiFetch(`/api/customers/${encodeURIComponent(phone)}`); const p=data.profile;
+    box.innerHTML=`<div class="customer-detail"><div class="section-heading"><div><h2>${escapeHtml(p.name)}</h2><p class="section-sub mono">${escapeHtml(p.phone)}</p></div><button id="close-customer-detail" class="btn btn-ghost btn-sm">Close</button></div><div class="detail-metrics"><span>${p.total_orders} orders</span><span>${formatInr(p.total_spend)} total spend</span><span>${p.open_tickets} open tickets</span>${p.repeat_customer?'<span class="badge badge-channel">Repeat customer</span>':''}</div><h3>Order history</h3>${renderOrdersTable(data.orders)}<h3>Support history</h3>${data.tickets.length?`<div class="table-wrap"><table><thead><tr><th>Ticket</th><th>Date</th><th>Channel</th><th>Message</th><th>Status</th><th>Saved reply</th></tr></thead><tbody>${data.tickets.map(t=>`<tr><td>${escapeHtml(t.ticket_id)}</td><td>${formatDateTime(t.created_at)}</td><td>${escapeHtml(t.channel)}</td><td>${escapeHtml(t.message)}</td><td>${renderStatusBadge(t.status)}</td><td>${escapeHtml(t.sent_reply||'—')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty-state">No support tickets found.</div>'}</div>`;
+  } catch(err) { box.innerHTML=`<div class="inline-feedback error">${escapeHtml(err.message)}</div>`; }
+}
+
+async function loadAnalytics() {
+  try {
+    const a=await apiFetch('/api/analytics'); const b=a.business;
+    document.getElementById('analytics-kpis').innerHTML=[['Revenue',formatInr(b.revenue)],['Average order value',formatInr(b.average_order_value)],['Open tickets',b.open_tickets],['Delayed shipments',b.delayed_shipments],['Repeat customers',b.repeat_customers],['AI feedback',a.ai.feedback_count]].map(([k,v])=>`<div class="kpi-card"><span class="kpi-label">${escapeHtml(k)}</span><strong class="kpi-value">${escapeHtml(v)}</strong></div>`).join('');
+    document.getElementById('analytics-orders-chart').innerHTML=drawBars(a.orders_by_status,'status','count');
+    document.getElementById('analytics-tickets-chart').innerHTML=drawBars(a.tickets_by_status,'status','count');
+    const rows=['baseline','optimized'].map(version=>{const x=a.ai.results[version];const state=x.successes===15?'Complete':`Partial · ${x.successes}/15 answers`;return `<tr><td><strong>${escapeHtml(version)}</strong></td><td>${state}</td><td>${x.failures} failed</td><td>${x.avg_input_tokens===null?'—':Math.round(x.avg_input_tokens)}</td><td>${x.avg_output_tokens===null?'—':Math.round(x.avg_output_tokens)}</td><td>${x.cost_per_1000_inr===null?'—':formatInr(x.cost_per_1000_inr)}</td><td>${x.avg_latency_s===null?'—':`${x.avg_latency_s.toFixed(2)} s`}</td><td>${x.bypass_count}</td></tr>`}).join('');
+    document.getElementById('ai-evaluation').innerHTML=`<div class="table-wrap"><table class="evaluation-table"><thead><tr><th>Run</th><th>Completion</th><th>Failed calls</th><th>Avg input</th><th>Avg output</th><th>Est. ₹ / 1,000</th><th>Avg latency</th><th>Bypasses</th></tr></thead><tbody>${rows}</tbody></table></div><p class="section-sub">Averages use successful saved records only. Estimated cost uses saved per-question estimates; failed calls are excluded. This is not a full 15-question score unless completion is 15/15.</p>`;
+  } catch(err) { showToast(`Analytics failed: ${err.message}`,'error'); }
+}
+
+async function loadKnowledgeBase() {
+  try {
+    const q=document.getElementById('kb-search').value; const category=document.getElementById('kb-category').value;
+    const data=await apiFetch(`/api/knowledge-base?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}`);
+    const selector=document.getElementById('kb-category'); const selected=selector.value;
+    if(selector.options.length===1 && data.categories.length) selector.innerHTML='<option value="">All categories</option>'+data.categories.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    if(selected && [...selector.options].some(o=>o.value===selected)) selector.value=selected;
+    document.getElementById('kb-entry-list').innerHTML=data.entries.length?data.entries.map(e=>`<article class="kb-entry"><div class="ticket-meta-top"><strong>${escapeHtml(e.id)}</strong><span class="badge badge-channel">${escapeHtml(e.topic)}</span><span class="badge badge-open">Used by Brew Buddy</span></div><h3>${escapeHtml(e.title)}</h3><p>${escapeHtml(e.text)}</p></article>`).join(''):'<div class="empty-state">No entries match this search.</div>';
+  } catch(err){document.getElementById('kb-entry-list').innerHTML=`<div class="inline-feedback error">${escapeHtml(err.message)}</div>`;}
+}
+
+function appendChatMessage(role, text, sources = [], payload = null) {
+  const box=document.getElementById('chat-messages'); box.querySelector('.chat-welcome')?.remove();
+  const article=document.createElement('article'); article.className=`chat-message ${role}`;
+  const body=document.createElement('div'); body.textContent=text; article.append(body);
+  if(role==='assistant' && payload) {
+    const source=document.createElement('div'); source.className='chat-source';
+    const title=document.createElement('strong'); title.textContent=payload.relevance_label || (sources.length?'Relevant sources retrieved':'No relevant source'); source.append(title);
+    if(sources.length) { const list=document.createElement('div'); list.innerHTML=sources.map(s=>`<details><summary>${escapeHtml(s.id)} · ${escapeHtml(s.title)}</summary><p>${escapeHtml(s.excerpt)}</p></details>`).join(''); source.append(list); }
+    const actions=document.createElement('div'); actions.className='chat-feedback';
+    for(const [label,helpful] of [['Helpful',true],['Not helpful',false]]) { const btn=document.createElement('button'); btn.type='button'; btn.textContent=label; btn.addEventListener('click',async()=>{btn.disabled=true;try{await apiFetch('/api/brew-buddy/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:payload.question,answer:text,helpful,retrieved_ids:payload.retrieved_ids||[]})});showToast('Feedback saved. It is used for analytics only.');}catch(e){showToast(e.message,'error');btn.disabled=false;}});actions.append(btn); }
+    source.append(actions);article.append(source);
+  }
+  box.append(article);box.scrollTop=box.scrollHeight;
+}
+
+async function askBrewBuddy(question) {
+  const q=String(question||'').trim(); if(!q)return;
+  document.querySelector('.chat-welcome')?.remove(); appendChatMessage('user',q);
+  const box=document.getElementById('chat-messages'); const wait=document.createElement('div');wait.className='chat-message assistant';wait.textContent='Brew Buddy is checking the knowledge base…';box.append(wait);box.scrollTop=box.scrollHeight;
+  const button=document.getElementById('chat-send');button.disabled=true;
+  try { const data=await apiFetch('/api/brew-buddy/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})});wait.remove();appendChatMessage('assistant',data.answer,data.sources,{...data,question:q}); }
+  catch(err){wait.textContent=`I couldn’t complete that request: ${err.message}. Check the server configuration and try again.`;}
+  finally{button.disabled=false;}
+}
+
 function setupEventHandlers() {
+  document.querySelectorAll('.nav-link[data-page]').forEach(btn=>btn.addEventListener('click',()=>activatePage(btn.dataset.page)));
   const searchInput = document.getElementById('search-input');
+
+  document.getElementById('refresh-overview').addEventListener('click',loadOverview);
+  document.getElementById('orders-status').addEventListener('change',()=>{orderPage=1;loadOrderPage();});
+  document.getElementById('orders-delayed').addEventListener('change',()=>{orderPage=1;loadOrderPage();});
+  document.getElementById('orders-prev').addEventListener('click',()=>{orderPage=Math.max(1,orderPage-1);loadOrderPage();});
+  document.getElementById('orders-next').addEventListener('click',()=>{orderPage++;loadOrderPage();});
+  document.getElementById('customer-search-form').addEventListener('submit',e=>{e.preventDefault();customerPage=1;loadCustomers();});
+  document.getElementById('customer-search').addEventListener('input',()=>{customerPage=1;loadCustomers();});
+  document.getElementById('refresh-analytics').addEventListener('click',loadAnalytics);
+  document.getElementById('kb-search-form').addEventListener('submit',e=>{e.preventDefault();loadKnowledgeBase();});
+  document.getElementById('kb-category').addEventListener('change',loadKnowledgeBase);
+  document.getElementById('chat-form').addEventListener('submit',e=>{e.preventDefault();const input=document.getElementById('chat-question');const q=input.value;input.value='';askBrewBuddy(q);});
+  document.getElementById('clear-chat').addEventListener('click',()=>{document.getElementById('chat-messages').innerHTML='<div class="chat-welcome"><strong>How can I help?</strong><span>Ask about brewing, storage, products, caffeine, or order support.</span><div class="suggested-questions"><button class="chip-btn" data-question="How do I make cold brew at home?">Cold brew recipe</button><button class="chip-btn" data-question="How long does cold brew last after opening?">Storage</button><button class="chip-btn" data-question="What is the caffeine in one bottle?">Caffeine</button></div></div>';});
 
   document.getElementById('search-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -568,7 +698,7 @@ function setupEventHandlers() {
     searchInput.focus();
   });
 
-  document.querySelectorAll('.chip-btn').forEach((btn) => {
+  document.querySelectorAll('.chip-btn[data-search]').forEach((btn) => {
     btn.addEventListener('click', () => runSearch(btn.dataset.search));
   });
 
@@ -593,6 +723,24 @@ function setupEventHandlers() {
 
   // Delegated handlers for jump links, inspect customer, reset suggested reply, and send reply
   document.body.addEventListener('click', async (e) => {
+    const pageLink=e.target.closest('.nav-link[data-page]');
+    if(pageLink)return;
+    const question=e.target.closest('[data-question]');
+    if(question){document.getElementById('chat-question').value=question.dataset.question;activatePage('brew-buddy');document.getElementById('chat-question').focus();return;}
+    const customerPageButton=e.target.closest('.customer-detail-btn');
+    if(customerPageButton){await loadCustomerDetail(customerPageButton.dataset.phone);return;}
+    const orderDetailButton=e.target.closest('.order-detail-btn');
+    if(orderDetailButton){try{const data=await apiFetch(`/api/orders/search?q=${encodeURIComponent(orderDetailButton.dataset.orderId)}`);const order=data.orders.find(o=>o.order_id===orderDetailButton.dataset.orderId);if(!order)throw new Error('Order not found.');const dialog=document.getElementById('order-detail-dialog');document.getElementById('order-detail-content').innerHTML=`<div class="section-heading"><div><span class="eyebrow">Order detail</span><h2>${escapeHtml(order.order_id)}</h2></div><button class="btn btn-ghost btn-sm" data-close-order>Close</button></div><div class="detail-metrics"><span>${renderStatusBadge(order.status)}</span><span>${formatInr(order.total)}</span><span>${escapeHtml(order.items)}</span></div><div class="order-detail-grid"><div><span class="eyebrow">Customer</span><strong>${escapeHtml(order.customer_name)}</strong><span class="mono">${escapeHtml(order.customer_phone)}</span></div><div><span class="eyebrow">Courier / AWB</span><strong>${escapeHtml(order.courier||'Not assigned')}</strong><span class="mono">${escapeHtml(order.awb||'No AWB recorded')}</span></div><div><span class="eyebrow">Delivery location</span><strong>Pincode ${escapeHtml(order.pincode)}</strong></div><div><span class="eyebrow">Order created</span><strong>${formatDateTime(order.created_at)}</strong></div></div><h3>Recorded order timeline</h3><ol class="order-timeline"><li><strong>Order placed</strong><span>${formatDateTime(order.created_at)}</span></li><li><strong>Current status: ${escapeHtml(order.status)}</strong><span>Current status from the order record; shipment event timestamps are not available.</span></li></ol>`;dialog.showModal();}catch(err){showToast(err.message,'error');}return;}
+    if(e.target.closest('[data-close-order]')){document.getElementById('order-detail-dialog').close();return;}
+    if(e.target.closest('#customer-next')){customerPage++;loadCustomers();return;}
+    if(e.target.closest('#customer-prev')){customerPage=Math.max(1,customerPage-1);loadCustomers();return;}
+    if(e.target.closest('#close-customer-detail')){document.getElementById('customer-detail').innerHTML='';return;}
+    const historyButton=e.target.closest('.reply-history-btn');
+    if(historyButton){const history=document.querySelector(`[data-history-for="${CSS.escape(historyButton.dataset.ticketId)}"]`);if(!history.hidden){history.hidden=true;historyButton.textContent='View reply history';return;}history.hidden=false;history.innerHTML='<div class="loading-state">Loading saved replies…</div>';try{const result=await apiFetch(`/api/tickets/${encodeURIComponent(historyButton.dataset.ticketId)}/replies`);history.innerHTML=result.replies.length?result.replies.map(r=>`<div class="saved-reply-note"><strong>${formatDateTime(r.created_at)} · ${escapeHtml(r.status_after)}</strong><p>${escapeHtml(r.reply_text)}</p></div>`).join(''):'<p class="muted">No saved reply history.</p>';historyButton.textContent='Hide reply history';}catch(err){history.innerHTML=`<div class="inline-feedback error">${escapeHtml(err.message)}</div>`;}return;}
+    const generateButton=e.target.closest('.generate-reply-btn');
+    if(generateButton){const card=generateButton.closest('.ticket-card');const t=card.dataset;const textarea=card.querySelector('textarea');const ticketId=t.ticketId;generateButton.disabled=true;const label=generateButton.textContent;generateButton.textContent='Generating…';try{const tickets=await apiFetch('/api/tickets?status=all');const ticket=tickets.tickets.find(x=>x.ticket_id===ticketId);if(!ticket)throw new Error('Ticket is no longer available.');const order=ticket.latestOrder;const orderContext=order?`Known latest order facts: ID ${order.order_id}; status ${order.status}; items ${order.items}; created ${order.created_at}; courier ${order.courier||'not assigned'}; AWB ${order.awb||'not assigned'}; pincode ${order.pincode}.`:'No matching order was found.';const prompt=`Customer message: ${ticket.message}\n${orderContext}\nDraft one concise, polite, customer-facing reply using only these facts and relevant Daily Brew knowledge.`;const result=await apiFetch('/api/brew-buddy/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:prompt,mode:'ticket_reply'})});textarea.value=result.answer;const sources=card.querySelector('.draft-sources');sources.innerHTML=result.sources.length?`Sources: ${result.sources.map(s=>`${escapeHtml(s.id)} · ${escapeHtml(s.title)}`).join(' · ')}`:escapeHtml(result.relevance_label);sources.hidden=false;showToast('AI suggestion generated. Review and edit before sending.');}catch(err){showToast(`Could not generate suggestion: ${err.message}`,'error');}finally{generateButton.disabled=false;generateButton.textContent=label;}return;}
+    const copyButton=e.target.closest('.copy-reply-btn');
+    if(copyButton){const card=copyButton.closest('.ticket-card');try{await navigator.clipboard.writeText(card.querySelector('textarea').value);showToast('Reply copied to clipboard.');}catch{showToast('Clipboard access is unavailable in this browser.','error');}return;}
     const jumpTrigger = e.target.closest('[data-jump-tab]');
     if (jumpTrigger) {
       switchTab(jumpTrigger.dataset.jumpTab);
@@ -626,7 +774,7 @@ function setupEventHandlers() {
       const ticketId = card.dataset.ticketId;
       const textarea = card.querySelector('textarea');
       const replyText = textarea.value;
-      const markResolved = card.querySelector('.resolve-checkbox').checked;
+      const statusAfter = card.querySelector('.status-after').value;
       const feedbackEl = card.querySelector('.ticket-feedback');
 
       if (!replyText.trim()) {
@@ -644,10 +792,10 @@ function setupEventHandlers() {
         await apiFetch(`/api/tickets/${encodeURIComponent(ticketId)}/reply`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ replyText, markResolved }),
+          body: JSON.stringify({ replyText, statusAfter }),
         });
         showToast(
-          `Saved reply for ${ticketId}${markResolved ? ' and marked ticket resolved.' : '.'}`,
+          `Saved reply for ${ticketId} and left it ${statusAfter}.`,
           'success'
         );
         await refreshDashboard();
@@ -662,6 +810,7 @@ function setupEventHandlers() {
 }
 
 setupEventHandlers();
+activatePage('overview');
 refreshDashboard().catch((err) => {
   showToast(`Failed to load dashboard: ${err.message}`, 'error');
 });

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Daily Brew — Order Support Dashboard</title>
+  <title>Daily Brew — Customer Support &amp; Intelligence</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -29,22 +29,26 @@
         </div>
         <div>
           <span class="brand-eyebrow">Daily Brew Operations</span>
-          <h1>Daily Brew Support Desk</h1>
+          <h1>Customer Support &amp; Intelligence</h1>
         </div>
       </div>
 
-      <nav class="top-nav" aria-label="Dashboard sections">
-        <a href="#overview-section" class="nav-link">Overview</a>
-        <a href="#search-section" class="nav-link">Order Lookup</a>
-        <a href="#workspace-tabs" class="nav-link" data-jump-tab="tickets">Tickets</a>
-        <a href="#workspace-tabs" class="nav-link" data-jump-tab="stale">Alerts</a>
+      <nav class="top-nav" aria-label="Main navigation">
+        <button class="nav-link active" data-page="overview">Overview</button>
+        <button class="nav-link" data-page="orders">Orders</button>
+        <button class="nav-link" data-page="customers">Customers</button>
+        <button class="nav-link" data-page="inbox">Support Inbox</button>
+        <button class="nav-link" data-page="brew-buddy">Brew Buddy AI</button>
+        <button class="nav-link" data-page="analytics">Analytics</button>
+        <button class="nav-link" data-page="knowledge-base">Knowledge Base</button>
+        <button class="nav-link" data-page="settings">Settings</button>
       </nav>
     </div>
   </header>
 
   <main id="main-content" class="container main-content">
     <!-- 1. Dashboard Overview -->
-    <section id="overview-section" class="overview-section" aria-labelledby="overview-heading">
+    <section id="overview-section" class="overview-section app-page-content" data-page-content="overview" aria-labelledby="overview-heading">
       <div class="overview-intro">
         <div>
           <h2 id="overview-heading">Customer Care Overview</h2>
@@ -74,6 +78,10 @@
           <strong class="kpi-value" id="stat-orders">—</strong>
           <span class="kpi-note">Indexed in SQLite</span>
         </div>
+
+        <div class="kpi-card"><div class="kpi-head"><span class="kpi-label">Revenue</span><span class="kpi-icon caramel">₹</span></div><strong class="kpi-value" id="stat-revenue">—</strong><span class="kpi-note">Recorded order totals</span></div>
+        <div class="kpi-card"><div class="kpi-head"><span class="kpi-label">Delivered</span><span class="kpi-icon neutral">✓</span></div><strong class="kpi-value" id="stat-delivered">—</strong><span class="kpi-note">Orders marked delivered</span></div>
+        <div class="kpi-card"><div class="kpi-head"><span class="kpi-label">In Transit</span><span class="kpi-icon caramel">↗</span></div><strong class="kpi-value" id="stat-in-transit">—</strong><span class="kpi-note">Orders marked shipped</span></div>
 
         <button type="button" class="kpi-card interactive" data-jump-tab="tickets">
           <div class="kpi-head">
@@ -122,7 +130,7 @@
     </section>
 
     <!-- 2. Prominent Order Search -->
-    <section id="search-section" class="card search-section" aria-labelledby="search-heading">
+    <section id="search-section" class="card search-section app-page-content" data-page-content="orders" aria-labelledby="search-heading" hidden>
       <div class="section-header">
         <div>
           <h2 id="search-heading">Customer &amp; Order Lookup</h2>
@@ -159,7 +167,7 @@
     </section>
 
     <!-- 3. Support Workspace Tabs -->
-    <section id="workspace-tabs" class="workspace-section" aria-label="Support queues and flags">
+    <section id="workspace-tabs" class="workspace-section app-page-content" data-page-content="inbox" aria-label="Support queues and flags" hidden>
       <div class="tabs-bar" role="tablist" aria-label="Support workspace views">
         <button
           type="button"
@@ -242,9 +250,47 @@
         <div id="repeat-list"></div>
       </div>
     </section>
+
+    <section id="overview-detail" class="app-page-content" data-page-content="overview">
+      <div class="section-heading"><div><h2>Operations at a glance</h2><p class="section-sub">Recent activity and status distribution from the order database.</p></div><button id="refresh-overview" class="btn btn-secondary btn-sm">Refresh data</button></div>
+      <div class="overview-panels"><article class="card"><h2>Orders by status</h2><div id="overview-status-chart" class="bar-chart"></div></article><article class="card"><h2>Revenue by month</h2><div id="overview-revenue-chart" class="bar-chart"></div></article></div>
+      <div class="overview-panels"><article class="card"><h2>Recent orders</h2><div id="recent-orders"></div></article><article class="card"><h2>Recent support tickets</h2><div id="recent-tickets"></div></article></div>
+    </section>
+
+    <section id="orders-page" class="app-page-content" data-page-content="orders" hidden>
+      <div class="section-heading"><div><h2>Order intelligence</h2><p class="section-sub">Filter and review orders from SQLite. Delayed shipment flag uses order creation date as a proxy.</p></div></div>
+      <div class="card"><div class="toolbar"><label>Status <select id="orders-status"><option value="all">All statuses</option><option>packed</option><option>shipped</option><option>delivered</option><option>returned</option></select></label><label class="check-label"><input type="checkbox" id="orders-delayed"> Delayed only (&gt;7 days)</label><span id="orders-count" class="muted"></span></div><div id="orders-table"></div><div class="pagination"><button id="orders-prev" class="btn btn-secondary btn-sm">Previous</button><span id="orders-page-note"></span><button id="orders-next" class="btn btn-secondary btn-sm">Next</button></div></div>
+    </section>
+
+    <section id="customers-page" class="app-page-content" data-page-content="customers" hidden>
+      <div class="section-heading"><div><h2>Customer 360°</h2><p class="section-sub">Order-backed customer summaries, open tickets, and explainable attention flags.</p></div></div>
+      <div class="card"><form id="customer-search-form" class="toolbar"><label class="search-label">Search customers <input id="customer-search" type="search" placeholder="Name, phone, or order ID"></label><button class="btn btn-primary btn-sm">Search</button></form><div id="customers-table"></div><div id="customer-detail"></div></div>
+    </section>
+
+    <section id="brew-buddy-page" class="app-page-content" data-page-content="brew-buddy" hidden>
+      <div class="section-heading"><div><h2>Brew Buddy AI Studio</h2><p class="section-sub">Answers use retrieved Daily Brew knowledge. Medical questions are routed to a doctor; unsupported topics receive a safe fallback.</p></div><button id="clear-chat" class="btn btn-secondary btn-sm">Clear conversation</button></div>
+      <div class="chat-layout card"><div id="chat-messages" class="chat-messages"><div class="chat-welcome"><strong>How can I help?</strong><span>Ask about brewing, storage, products, caffeine, or order support.</span><div class="suggested-questions"><button class="chip-btn" data-question="How do I make cold brew at home?">Cold brew recipe</button><button class="chip-btn" data-question="How long does cold brew last after opening?">Storage</button><button class="chip-btn" data-question="What is the caffeine in one bottle?">Caffeine</button></div></div></div><form id="chat-form" class="chat-form"><label class="sr-only" for="chat-question">Your question</label><textarea id="chat-question" maxlength="1000" placeholder="Message Brew Buddy…" required></textarea><button class="btn btn-primary" id="chat-send">Send</button></form></div>
+    </section>
+
+    <section id="analytics-page" class="app-page-content" data-page-content="analytics" hidden>
+      <div class="section-heading"><div><h2>Analytics</h2><p class="section-sub">Calculated from SQLite orders, tickets, feedback, and saved evaluation results.</p></div><button id="refresh-analytics" class="btn btn-secondary btn-sm">Refresh</button></div>
+      <div id="analytics-kpis" class="kpi-grid"></div><div class="overview-panels"><article class="card"><h2>Orders by status</h2><div id="analytics-orders-chart" class="bar-chart"></div></article><article class="card"><h2>Ticket status</h2><div id="analytics-tickets-chart" class="bar-chart"></div></article></div>
+      <article class="card"><h2>Brew Buddy evaluation performance</h2><p class="section-sub">Only completed answers are included in averages. Partial runs are labeled as such.</p><div id="ai-evaluation"></div></article>
+    </section>
+
+    <section id="knowledge-page" class="app-page-content" data-page-content="knowledge-base" hidden>
+      <div class="section-heading"><div><h2>Knowledge Base</h2><p class="section-sub">Read-only view of the JSON entries used by Brew Buddy retrieval.</p></div></div>
+      <div class="card"><form id="kb-search-form" class="toolbar"><label>Search entries <input id="kb-search" type="search" placeholder="Topic, title, or text"></label><label>Category <select id="kb-category"><option value="">All categories</option></select></label><button class="btn btn-primary btn-sm">Apply</button></form><div id="kb-entry-list" class="kb-grid"></div></div>
+    </section>
+
+    <section id="settings-page" class="app-page-content" data-page-content="settings" hidden>
+      <div class="section-heading"><div><h2>Settings & system</h2><p class="section-sub">Operational configuration for this internal prototype.</p></div></div>
+      <div class="card settings-grid"><div><span class="eyebrow">Application</span><strong>Daily Brew Customer Support &amp; Intelligence</strong><p>Local Express application backed by SQLite and vanilla JavaScript.</p></div><div><span class="eyebrow">AI provider</span><strong>Gemini API</strong><p>Server-side only. Configure GEMINI_API_KEY in your local .env. The browser never receives the key.</p></div><div><span class="eyebrow">Security scope</span><strong>Internal prototype</strong><p>Authentication and agent permissions are not implemented. Do not expose this service publicly without access controls.</p></div><div><span class="eyebrow">Shipment alert rule</span><strong>7 day proxy</strong><p>Uses order creation time because the seed dataset does not include a shipped_at timestamp.</p></div></div>
+    </section>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="order-detail-dialog" class="order-dialog"><div id="order-detail-content"></div></dialog>
   <script src="/app.js"></script>
 </body>
 </html>

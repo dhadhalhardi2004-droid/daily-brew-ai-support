@@ -1161,7 +1161,7 @@ body { overflow-x:hidden; }
 .order-reply-workflow textarea { width:100%; min-height:120px; resize:vertical; border:1px solid var(--border-strong); border-radius:9px; padding:12px; font:inherit; }
 .page-header-actions .btn { min-width:88px; }
 @media (max-width:1000px) { .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .main-content { padding-right:24px; padding-left:24px; } }
-@media (max-width:960px) {
+@media (max-width:1023px) {
   .topbar { position:sticky; inset:auto; width:100%; height:auto; padding:12px 18px 9px; border-right:0; border-bottom:1px solid #4a3a31; }
   .topbar-inner { display:flex; align-items:center; gap:14px; }
   .brand { flex:0 0 auto; padding:0; align-items:center; }
@@ -1235,7 +1235,7 @@ body { overflow-x:hidden; }
 .login-error { margin:5px 0 0!important; border-radius:8px; padding:10px 12px; background:#fff1ed; color:#8d3529!important; font-size:13px!important; }
 .login-footnote { margin:20px 0 0!important; color:var(--ink-muted); font-size:11px!important; line-height:1.55; }
 .login-legal { margin:18px 0; text-align:center; color:var(--ink-muted); font-size:11px; }
-@media (max-width:960px) {
+@media (max-width:1023px) {
   .topbar { z-index:80; }
   .topbar-inner { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px; align-items:center; }
   .brand { min-width:0; }

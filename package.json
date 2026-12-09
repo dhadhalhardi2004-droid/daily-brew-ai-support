@@ -1,0 +1,26 @@
+{
+  "name": "daily-brew-assignment",
+  "version": "1.0.0",
+  "description": "Daily Brew tech intern assignment: Part B (Brew Buddy AI optimization) and Part C (Order Support tool)",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "eval:baseline": "node part-b/src/baseline.js",
+    "eval:optimized": "node part-b/src/optimized.js",
+    "eval": "node eval/runEval.js",
+    "generate-data": "node part-c/scripts/generateCsv.js",
+    "seed": "node part-c/scripts/seedDb.js",
+    "setup:part-c": "npm run generate-data && npm run seed",
+    "start": "node part-c/src/server.js",
+    "test": "node --test part-b/tests/*.test.js part-c/tests/*.test.js"
+  },
+  "dependencies": {
+    "@google/genai": "^2.32.0",
+    "better-sqlite3": "^12.11.1",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0"
+  }
+}

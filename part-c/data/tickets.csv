@@ -1,0 +1,91 @@
+ticket_id,customer_phone,created_at,channel,message,status
+T501,9876500011,2026-11-26T11:00:00,whatsapp,where is my order??,open
+T502,9876500033,2026-11-26T12:30:00,email,"I never got my coffee, refund please",open
+T503,9876500011,2026-12-05T11:48:38,whatsapp,"Order shows shipped a while ago, when will it reach?",open
+T504,9876500246,2026-12-05T11:02:09,whatsapp,"My order was returned to origin, please help.",open
+T505,9876500160,2026-12-08T11:49:21,chat,Can someone check my package status?,open
+T506,9876500234,2026-12-05T11:06:19,whatsapp,"Tracking has not updated for days, any update?",open
+T507,9876500192,2026-12-08T11:46:38,chat,"Hi, my cold brew hasn't arrived yet. Please share tracking.",open
+T508,9876500232,2026-12-07T11:47:51,chat,"Tracking has not updated for days, any update?",open
+T509,9876500011,2026-12-07T12:00:00,whatsapp,"Checking on order DB10231, it has been shipped for over a week.",open
+T510,9876500556,2026-12-06T12:00:00,email,"Checking on order DB10246, it has been shipped for over a week.",open
+T511,9876500160,2026-12-08T12:00:00,whatsapp,"Checking on order DB10256, it has been shipped for over a week.",open
+T512,9876500175,2026-12-07T12:00:00,whatsapp,"Checking on order DB10266, it has been shipped for over a week.",open
+T513,9876500217,2026-12-08T12:00:00,whatsapp,"Checking on order DB10272, it has been shipped for over a week.",open
+T514,9876500438,2026-12-08T12:00:00,whatsapp,"Checking on order DB10279, it has been shipped for over a week.",open
+T515,9876500011,2026-12-08T12:00:00,email,"Checking on order DB10281, it has been shipped for over a week.",open
+T516,9876500469,2026-12-06T12:00:00,whatsapp,"Checking on order DB10284, it has been shipped for over a week.",open
+T517,9876500432,2026-12-08T12:00:00,email,"Checking on order DB10292, it has been shipped for over a week.",open
+T518,9876500107,2026-12-06T12:00:00,whatsapp,"Checking on order DB10306, it has been shipped for over a week.",open
+T519,9999988888,2026-12-08T10:00:00,whatsapp,"Hi I ordered from a different number, where is my order?",open
+T520,9876500173,2026-12-04T10:14:26,chat,Where is my coffee pack? Ordered last week.,open
+T521,9876500340,2026-12-02T11:15:34,whatsapp,"Tracking has not updated for days, any update?",open
+T522,9876500109,2026-12-02T10:15:47,phone,Where is my coffee pack? Ordered last week.,open
+T523,9876500228,2026-12-01T09:58:00,whatsapp,Status says delivered but I have not received it.,open
+T524,9876500479,2026-12-02T09:11:37,phone,"Hi, my cold brew hasn't arrived yet. Please share tracking.",resolved
+T525,9876500201,2026-12-07T11:45:04,whatsapp,Can someone check my package status?,open
+T526,9876500378,2026-12-01T11:29:44,whatsapp,where is my order??,resolved
+T527,9876500214,2026-12-01T11:14:22,email,Where is my coffee pack? Ordered last week.,open
+T528,9876500240,2026-12-01T10:45:29,phone,where is my order??,open
+T529,9876500107,2026-12-06T10:47:26,whatsapp,"My order was returned to origin, please help.",open
+T530,9876500536,2026-12-01T08:24:10,email,Can someone check my package status?,open
+T531,9876500335,2026-12-05T10:36:59,chat,Where is my coffee pack? Ordered last week.,open
+T532,9876500446,2026-12-05T08:57:14,email,"Hi, my cold brew hasn't arrived yet. Please share tracking.",open
+T533,9876500387,2026-12-01T10:39:13,whatsapp,"Order shows shipped a while ago, when will it reach?",resolved
+T534,9876500158,2026-12-06T09:44:43,email,Where is my coffee pack? Ordered last week.,open
+T535,9876500396,2026-12-05T08:37:51,chat,Can someone check my package status?,open
+T536,9876500489,2026-12-04T10:07:22,phone,Can someone check my package status?,open
+T537,9876500343,2026-12-01T10:01:59,phone,"Order shows shipped a while ago, when will it reach?",resolved
+T538,9876500547,2026-12-06T10:50:29,chat,Status says delivered but I have not received it.,resolved
+T539,9876500290,2026-12-01T09:22:09,whatsapp,Status says delivered but I have not received it.,open
+T540,9876500119,2026-12-08T10:57:15,whatsapp,"Hi, my cold brew hasn't arrived yet. Please share tracking.",open
+T541,9876500547,2026-12-06T11:04:14,email,"Hi, my cold brew hasn't arrived yet. Please share tracking.",resolved
+T542,9876500521,2026-12-02T10:32:17,email,Can someone check my package status?,resolved
+T543,9876500350,2026-12-06T08:28:47,chat,Can someone check my package status?,open
+T544,9876500493,2026-12-08T10:48:37,email,Status says delivered but I have not received it.,open
+T545,9876500201,2026-12-07T11:42:33,chat,Status says delivered but I have not received it.,open
+T546,9876500508,2026-12-07T11:30:46,email,Status says delivered but I have not received it.,open
+T547,9876500468,2026-12-05T10:56:23,whatsapp,Can someone check my package status?,open
+T548,9876500328,2026-12-04T08:18:25,chat,"Tracking has not updated for days, any update?",resolved
+T549,9876500397,2026-12-06T09:43:30,email,Can someone check my package status?,resolved
+T550,9876500322,2026-12-02T09:04:44,phone,Can someone check my package status?,open
+T551,9876500379,2026-12-03T10:24:56,email,Can someone check my package status?,resolved
+T552,9876500233,2026-12-07T10:20:57,phone,Can someone check my package status?,resolved
+T553,9876500407,2026-12-02T09:33:34,email,Where is my coffee pack? Ordered last week.,resolved
+T554,9876500362,2026-12-05T09:41:39,email,Can someone check my package status?,resolved
+T555,9876500421,2026-12-06T10:09:47,whatsapp,Status says delivered but I have not received it.,open
+T556,9876500389,2026-12-06T10:21:26,whatsapp,Where is my coffee pack? Ordered last week.,open
+T557,9876500107,2026-12-02T09:54:30,email,Where is my coffee pack? Ordered last week.,resolved
+T558,9876500240,2026-12-01T08:39:51,phone,"My order was returned to origin, please help.",open
+T559,9876500137,2026-12-03T10:37:28,chat,"Tracking has not updated for days, any update?",open
+T560,9876500483,2026-12-08T09:28:48,email,"Order shows shipped a while ago, when will it reach?",open
+T561,9876500476,2026-12-06T10:25:52,email,"Hi, my cold brew hasn't arrived yet. Please share tracking.",open
+T562,9876500384,2026-12-03T08:27:52,email,"Tracking has not updated for days, any update?",open
+T563,9876500535,2026-12-03T09:01:31,email,Where is my coffee pack? Ordered last week.,open
+T564,9876500286,2026-12-08T08:15:51,phone,Status says delivered but I have not received it.,resolved
+T565,9876500280,2026-12-03T09:01:51,phone,"Order shows shipped a while ago, when will it reach?",resolved
+T566,9876500247,2026-12-04T10:50:44,phone,Can someone check my package status?,open
+T567,9876500333,2026-12-08T09:41:07,whatsapp,Can someone check my package status?,open
+T568,9876500554,2026-12-03T09:42:58,phone,where is my order??,resolved
+T569,9876500501,2026-12-01T10:53:35,whatsapp,"Hi, my cold brew hasn't arrived yet. Please share tracking.",open
+T570,9876500173,2026-12-01T09:09:03,phone,Can someone check my package status?,open
+T571,9876500554,2026-12-05T08:12:34,whatsapp,Status says delivered but I have not received it.,open
+T572,9876500421,2026-12-07T08:48:19,chat,Can someone check my package status?,resolved
+T573,9876500129,2026-12-06T11:48:22,whatsapp,"Hi, my cold brew hasn't arrived yet. Please share tracking.",resolved
+T574,9876500532,2026-12-01T10:28:55,whatsapp,"My order was returned to origin, please help.",open
+T575,9876500420,2026-12-03T08:35:08,email,Status says delivered but I have not received it.,open
+T576,9876500379,2026-12-06T10:10:32,chat,where is my order??,resolved
+T577,9876500172,2026-12-08T11:36:34,phone,Where is my coffee pack? Ordered last week.,open
+T578,9876500119,2026-12-02T11:37:31,phone,"Order shows shipped a while ago, when will it reach?",resolved
+T579,9876500325,2026-12-01T08:47:37,whatsapp,"Hi, my cold brew hasn't arrived yet. Please share tracking.",open
+T580,9876500351,2026-12-08T10:24:26,chat,Status says delivered but I have not received it.,open
+T581,9876500276,2026-12-03T11:03:27,phone,Status says delivered but I have not received it.,open
+T582,9876500194,2026-12-03T10:11:37,phone,Status says delivered but I have not received it.,resolved
+T583,9876500186,2026-12-05T08:14:15,email,"My order was returned to origin, please help.",resolved
+T584,9876500446,2026-12-08T08:03:57,email,"My order was returned to origin, please help.",open
+T585,9876500160,2026-12-08T11:45:52,email,where is my order??,resolved
+T586,9876500108,2026-12-06T08:20:44,phone,Where is my coffee pack? Ordered last week.,resolved
+T587,9876500395,2026-12-05T10:27:26,whatsapp,where is my order??,open
+T588,9876500342,2026-12-01T11:47:21,whatsapp,Status says delivered but I have not received it.,open
+T589,9876500435,2026-12-04T08:43:51,whatsapp,"Tracking has not updated for days, any update?",resolved
+T590,9876500291,2026-12-05T11:55:08,email,"Hi, my cold brew hasn't arrived yet. Please share tracking.",resolved

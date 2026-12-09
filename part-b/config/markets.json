@@ -1,0 +1,36 @@
+{
+  "markets": {
+    "IN": {
+      "countryName": "India",
+      "currency": "INR",
+      "currencySymbol": "₹",
+      "defaultLanguage": "en",
+      "supportedLanguages": ["en", "hi-Latn"],
+      "shippingWindow": "1-2 business days",
+      "deliveryWindow": "3-7 business days depending on pin code",
+      "supportEmail": "support@dailybrew.in",
+      "pricing": {
+        "classicColdBrew6Pack": 540,
+        "hazelnutColdBrew6Pack": 570,
+        "arabicaBeans250g": 399,
+        "instantCoffee100g": 249
+      }
+    },
+    "AE": {
+      "countryName": "United Arab Emirates (Dubai)",
+      "currency": "AED",
+      "currencySymbol": "AED ",
+      "defaultLanguage": "en",
+      "supportedLanguages": ["en", "ar"],
+      "shippingWindow": "Same-day dispatch before 2 PM GST",
+      "deliveryWindow": "1-2 business days in Dubai, 2-4 days across UAE",
+      "supportEmail": "support.ae@dailybrew.com",
+      "pricing": {
+        "classicColdBrew6Pack": 49,
+        "hazelnutColdBrew6Pack": 52,
+        "arabicaBeans250g": 38,
+        "instantCoffee100g": 24
+      }
+    }
+  }
+}

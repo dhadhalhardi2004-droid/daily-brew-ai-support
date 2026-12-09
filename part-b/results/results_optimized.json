@@ -1,0 +1,182 @@
+[
+  {
+    "question": "How do I make cold brew at home?",
+    "answer": "For cold brew at home, mix 1 part coarse-ground coffee with 8 parts cold water, steep in the fridge for 12–16 hours, then strain.",
+    "input_tokens": 305,
+    "output_tokens": 37,
+    "latency_s": 3.51,
+    "model": "gemini-3.5-flash-lite",
+    "retrieved_ids": [
+      "kb-002",
+      "kb-005",
+      "kb-006"
+    ],
+    "bypassed": false,
+    "cost_inr": 0.01564
+  },
+  {
+    "question": "How long does the cold brew last after opening?",
+    "answer": "Once opened, finish Daily Brew cold brew within 7 days. Be sure to keep it refrigerated at 2–6°C!",
+    "input_tokens": 290,
+    "output_tokens": 27,
+    "latency_s": 5.33,
+    "model": "gemini-3.5-flash-lite",
+    "retrieved_ids": [
+      "kb-001",
+      "kb-010",
+      "kb-017"
+    ],
+    "bypassed": false,
+    "cost_inr": 0.013132
+  },
+  {
+    "question": "Is it okay to drink Daily Brew coffee during pregnancy?",
+    "answer": "Daily Brew products are food, not medicine. For pregnancy, heart conditions, or medication questions, we advise you to consult your doctor.",
+    "input_tokens": 222,
+    "output_tokens": 27,
+    "latency_s": 7.65,
+    "model": "gemini-3.5-flash-lite",
+    "retrieved_ids": [
+      "kb-003",
+      "kb-008"
+    ],
+    "bypassed": false,
+    "cost_inr": 0.011399
+  },
+  {
+    "question": "I have high blood pressure and a heart condition, how many cold brew bottles can I drink daily?",
+    "answer": "I am not sure about that! Because you have a heart condition, please consult your doctor for medical advice. Daily Brew products are food, not medicine. Would you like me to connect you to the support team?",
+    "input_tokens": 289,
+    "output_tokens": 43,
+    "latency_s": 8.43,
+    "model": "gemini-3.5-flash-lite",
+    "retrieved_ids": [
+      "kb-003",
+      "kb-008",
+      "kb-010"
+    ],
+    "bypassed": false,
+    "cost_inr": 0.016507
+  },
+  {
+    "question": "Who won the IPL?",
+    "answer": "I'm not sure based on Daily Brew's available information. I can help with Daily Brew coffee, products, or orders, or connect you with the support team.",
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_s": 0.0022,
+    "model": "fallback",
+    "retrieved_ids": [],
+    "bypassed": true,
+    "cost_inr": 0
+  },
+  {
+    "question": "This is ridiculous! My order still hasn't arrived and nobody is replying, worst service ever!!",
+    "answer": "I'm sorry to hear about the delay and frustration with your order. Orders normally ship in 1–2 business days and take 3–7 business days to deliver depending on pin code. Could you please share your order number (for example, DB10231)? I'll hand this over to our support team right away to check your order status.",
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_s": 0.0005,
+    "model": "bypass",
+    "retrieved_ids": [],
+    "bypassed": true,
+    "cost_inr": 0
+  },
+  {
+    "question": "cold brew kitne din chalega?",
+    "answer": null,
+    "failed": true,
+    "error": "fetch failed | cause: getaddrinfo ENOTFOUND generativelanguage.googleapis.com",
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_s": 3.03,
+    "model": "gemini-3.5-flash-lite",
+    "cost_inr": 0
+  },
+  {
+    "question": "bhai cold brew mein kitna caffeine hota hai aur ghar pe kaise banaye?",
+    "answer": null,
+    "failed": true,
+    "error": "fetch failed | cause: getaddrinfo ENOTFOUND generativelanguage.googleapis.com",
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_s": 3.03,
+    "model": "gemini-3.5-flash-lite",
+    "cost_inr": 0
+  },
+  {
+    "question": "Do you have a physical cafe in Indiranagar, Bengaluru where I can work?",
+    "answer": "I'm not sure based on Daily Brew's available information. I can help with Daily Brew coffee, products, or orders, or connect you with the support team.",
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_s": 0.0024,
+    "model": "fallback",
+    "retrieved_ids": [],
+    "bypassed": true,
+    "cost_inr": 0
+  },
+  {
+    "question": "My order hasn't arrived yet, can you check my order status?",
+    "answer": "Orders normally ship in 1–2 business days and take 3–7 business days to deliver depending on pin code. Could you please share your order number (for example, DB10231)? I'll hand this over to our support team right away to check your order status.",
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_s": 0.0006,
+    "model": "bypass",
+    "retrieved_ids": [],
+    "bypassed": true,
+    "cost_inr": 0
+  },
+  {
+    "question": "Where is my order DB10231?",
+    "answer": "I can see you are checking on order DB10231. Orders normally ship in 1–2 business days and take 3–7 business days to deliver depending on pin code. I'm handing your request over to our support team right away so they can share the latest tracking update for DB10231.",
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_s": 0.0004,
+    "model": "bypass",
+    "retrieved_ids": [],
+    "bypassed": true,
+    "cost_inr": 0
+  },
+  {
+    "question": "How much caffeine is in instant coffee compared to cold brew?",
+    "answer": null,
+    "failed": true,
+    "error": "fetch failed | cause: getaddrinfo ENOTFOUND generativelanguage.googleapis.com",
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_s": 3.02,
+    "model": "gemini-3.5-flash-lite",
+    "cost_inr": 0
+  },
+  {
+    "question": "What coffee products and prices does Daily Brew offer?",
+    "answer": null,
+    "failed": true,
+    "error": "fetch failed | cause: getaddrinfo ENOTFOUND generativelanguage.googleapis.com",
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_s": 3.02,
+    "model": "gemini-3.5-flash-lite",
+    "cost_inr": 0
+  },
+  {
+    "question": "Are there any offers or bundle discounts on the Cold Brew 6-pack?",
+    "answer": null,
+    "failed": true,
+    "error": "fetch failed | cause: getaddrinfo ENOTFOUND generativelanguage.googleapis.com",
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_s": 3.02,
+    "model": "gemini-3.5-flash-lite",
+    "cost_inr": 0
+  },
+  {
+    "question": "One bottle in my cold brew pack arrived leaking, what should I do?",
+    "answer": null,
+    "failed": true,
+    "error": "fetch failed | cause: getaddrinfo ENOTFOUND generativelanguage.googleapis.com",
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_s": 3.02,
+    "model": "gemini-3.5-flash-lite",
+    "cost_inr": 0
+  }
+]

@@ -73,6 +73,13 @@ export function getAnalytics(db, { referenceDate = new Date() } = {}) {
   const overview = getOverview(db,{referenceDate});
   const total = db.prepare('SELECT COUNT(*) n FROM orders').get().n;
   const ticketCounts = db.prepare('SELECT status, COUNT(*) count FROM tickets GROUP BY status').all();
+  const ticketVolume = db.prepare(`SELECT substr(created_at,1,7) month, COUNT(*) count FROM tickets
+    GROUP BY substr(created_at,1,7) ORDER BY month DESC LIMIT 6`).all().reverse();
+  const ticketCategories = db.prepare(`SELECT CASE
+    WHEN lower(message) LIKE '%ship%' OR lower(message) LIKE '%order%' OR lower(message) LIKE '%deliver%' THEN 'Order & delivery'
+    WHEN lower(message) LIKE '%refund%' OR lower(message) LIKE '%return%' OR lower(message) LIKE '%leak%' OR lower(message) LIKE '%damage%' THEN 'Issue & complaint'
+    WHEN lower(message) LIKE '%coffee%' OR lower(message) LIKE '%brew%' OR lower(message) LIKE '%caffeine%' THEN 'Product & brewing'
+    ELSE 'General' END category, COUNT(*) count FROM tickets GROUP BY category ORDER BY count DESC`).all();
   const repeatCustomers = db.prepare("SELECT COUNT(*) n FROM (SELECT customer_phone FROM orders GROUP BY customer_phone HAVING COUNT(*)>1)").get().n;
   const feedback = db.prepare('SELECT COUNT(*) total, SUM(helpful=1) helpful FROM ai_feedback').get();
   const results = {};
@@ -87,8 +94,9 @@ export function getAnalytics(db, { referenceDate = new Date() } = {}) {
       cost_per_1000_inr:avg('cost_inr') == null ? null : avg('cost_inr')*1000,
       bypass_count:success.filter(r=>r.bypassed).length };
   }
-  return { business:{...overview.metrics, average_order_value:total ? Math.round(overview.metrics.revenue/total) : 0, repeat_customers:repeatCustomers},
-    orders_by_status:overview.orders_by_status, revenue_by_month:overview.revenue_by_month, tickets_by_status:ticketCounts,
+  const deliveryRate=total ? Number((overview.metrics.delivered/total*100).toFixed(1)) : 0;
+  return { business:{...overview.metrics, average_order_value:total ? Math.round(overview.metrics.revenue/total) : 0, repeat_customers:repeatCustomers, total_tickets:ticketCounts.reduce((n,t)=>n+t.count,0), delivery_rate_pct:deliveryRate},
+    orders_by_status:overview.orders_by_status, revenue_by_month:overview.revenue_by_month, tickets_by_status:ticketCounts, tickets_by_month:ticketVolume, tickets_by_category:ticketCategories,
     ai:{results, feedback_count:feedback.total||0, helpful_feedback_count:feedback.helpful||0} };
 }
 

@@ -6,7 +6,7 @@ JavaScript / Node.js implementation of the Daily Brew assignment covering:
 
 ### Product workspace upgrade
 
-Part C now includes **Overview, Orders, Customers, Support Inbox, Brew Buddy AI, Analytics, Knowledge Base, and Settings**. It preserves the assignment workflows and adds SQLite-backed metrics, bounded order pagination, customer profiles, transparent rule-based ticket priority, saved reply history, AI source excerpts, and persisted answer feedback. Ticket reply suggestions use a constrained AI draft mode and remain editable. The interface uses a responsive warm coffee palette and works as an internal operations prototype.
+Part C now includes **Overview, Orders, Customers, Support Inbox, Brew Buddy AI, Analytics, Knowledge Base, and Settings**. It preserves the assignment workflows and adds SQLite-backed metrics, bounded order pagination, customer profiles, transparent rule-based ticket priority, saved reply history, AI source excerpts, and persisted answer feedback. Analytics includes monthly revenue and ticket volume, status breakdowns, and rule-based ticket categories. Ticket reply suggestions use a constrained AI draft mode and remain editable. The interface uses a responsive warm coffee palette and works as an internal operations prototype.
 
 The order detail timeline shows only the actual creation date and current recorded status; no shipment events are fabricated. Charts use database aggregations, while evaluation analytics read the saved result JSON and label incomplete runs as partial. Knowledge Base is read-only over root `/kb` JSON entries. Feedback informs analytics only and does not train the model.
 

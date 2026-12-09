@@ -369,6 +369,9 @@ test('Analytics reports saved evaluation completion accurately and knowledge sea
   try {
     const analytics=getAnalytics(ctx.db,{referenceDate:REF_DATE});
     assert.equal(analytics.business.total_orders,1000);
+    assert.equal(analytics.tickets_by_status.reduce((n,x)=>n+x.count,0),ctx.db.prepare('SELECT COUNT(*) n FROM tickets').get().n);
+    assert.equal(analytics.tickets_by_category.reduce((n,x)=>n+x.count,0),ctx.db.prepare('SELECT COUNT(*) n FROM tickets').get().n);
+    assert.ok(analytics.business.delivery_rate_pct>=0 && analytics.business.delivery_rate_pct<=100);
     for(const version of ['baseline','optimized']) assert.ok(analytics.ai.results[version].recorded<=15 && analytics.ai.results[version].successes<=analytics.ai.results[version].recorded);
     const entries=searchKnowledgeBase(ctx.db,{q:'caffeine'});
     assert.ok(entries.length>0); assert.ok(entries.every(e=>e.used_by_brew_buddy&&e.text.toLowerCase().includes('caffeine')));

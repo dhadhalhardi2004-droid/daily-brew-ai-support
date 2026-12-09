@@ -15,4 +15,5 @@ export function updatePageHeader(page) {
   document.getElementById('page-subtitle').textContent = subtitle;
   const refresh = document.getElementById('refresh-all-btn');
   refresh.hidden = page === 'settings' || page === 'brew-buddy';
+  document.getElementById('ops-briefing-btn').hidden = page !== 'overview';
 }

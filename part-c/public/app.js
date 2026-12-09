@@ -1,9 +1,16 @@
-import { escapeHtml, formatDateTime, formatInr, renderBars } from './ui-utils.js';
+import { escapeHtml, formatDateTime, formatCompactDateTime, formatInr, renderBars } from './ui-utils.js';
 import { updatePageHeader } from './page-config.js';
 import { renderRecentOrders, renderRecentTickets } from './overview-view.js';
 import { renderOrdersTable } from './orders-view.js';
 import { renderAnalytics } from './analytics-view.js';
 import { renderKnowledgeEntries } from './knowledge-base-view.js';
+import { AudioAssistant } from './audio-assistant.js';
+import { buildOpsBriefing } from './ops-briefing.js';
+
+let audioAssistant = null;
+let latestOverviewMetrics = null;
+let latestRepeatOpenCustomers = null;
+let overviewFlagsReady = false;
 
 function showToast(message, variant = 'success') {
   const toast = document.getElementById('toast');
@@ -15,6 +22,21 @@ function showToast(message, variant = 'success') {
     toast.hidden = true;
   }, 3500);
 }
+
+function updateOpsBriefingAvailability() {
+  audioAssistant?.setBriefingEnabled(Boolean(latestOverviewMetrics && overviewFlagsReady && latestRepeatOpenCustomers !== null));
+}
+
+function playOpsBriefing() {
+  if (!latestOverviewMetrics || !overviewFlagsReady || latestRepeatOpenCustomers === null) {
+    showToast('Live dashboard data is still loading. Try again shortly.', 'info');
+    return;
+  }
+  try { audioAssistant.speak(buildOpsBriefing(latestOverviewMetrics, latestRepeatOpenCustomers), { briefing: true }); }
+  catch (error) { showToast(error.message, 'error'); }
+}
+
+audioAssistant = new AudioAssistant({ onNotice: showToast, onBriefing: playOpsBriefing });
 
 function setInlineFeedback(el, message, variant = 'info') {
   if (!message) {
@@ -326,6 +348,8 @@ async function loadTickets() {
 }
 
 async function loadFlagsAndHealth() {
+  overviewFlagsReady = false;
+  updateOpsBriefingAvailability();
   const [health, flags] = await Promise.all([
     apiFetch('/api/health'),
     apiFetch('/api/flags?days=7'),
@@ -335,6 +359,10 @@ async function loadFlagsAndHealth() {
   document.getElementById('stat-open-tickets').textContent = health.counts.openTickets;
   document.getElementById('stat-stale').textContent = flags.counts.staleShipments;
   document.getElementById('stat-repeat').textContent = flags.counts.repeatOpenTicketCustomers;
+  latestRepeatOpenCustomers = Number(flags.counts.repeatOpenTicketCustomers) || 0;
+  if (latestOverviewMetrics) latestOverviewMetrics.repeat_open_customers = latestRepeatOpenCustomers;
+  overviewFlagsReady = true;
+  updateOpsBriefingAvailability();
 
   document.getElementById('tab-count-tickets').textContent = health.counts.openTickets;
   document.getElementById('tab-count-stale').textContent = flags.counts.staleShipments;
@@ -470,11 +498,15 @@ async function refreshDashboard() {
 }
 
 function activatePage(page) {
+  if (currentPage !== page) audioAssistant.stopAll();
   currentPage = page;
   updatePageHeader(page);
   document.querySelectorAll('[data-page-content]').forEach((el) => { el.hidden = el.dataset.pageContent !== page; });
   document.querySelectorAll('.nav-link[data-page]').forEach((el) => el.classList.toggle('active', el.dataset.page === page));
-  if (page === 'overview') loadOverview();
+  if (page === 'overview') {
+    loadOverview();
+    loadFlagsAndHealth().catch((err) => showToast(`Failed to load dashboard alerts: ${err.message}`, 'error'));
+  }
   if (page === 'orders') loadOrderPage();
   if (page === 'customers') loadCustomers();
   if (page === 'analytics') loadAnalytics();
@@ -485,9 +517,12 @@ function activatePage(page) {
 let currentPage = 'overview';
 
 async function loadOverview() {
+  overviewFlagsReady = false;
+  updateOpsBriefingAvailability();
   try {
     const data = await apiFetch('/api/overview');
     const m = data.metrics;
+    latestOverviewMetrics = { ...m, repeat_open_customers: latestRepeatOpenCustomers };
     document.getElementById('stat-orders').textContent = Number(m.total_orders).toLocaleString('en-IN');
     document.getElementById('stat-open-tickets').textContent = Number(m.open_tickets).toLocaleString('en-IN');
     document.getElementById('stat-stale').textContent = Number(m.delayed_shipments).toLocaleString('en-IN');
@@ -498,6 +533,7 @@ async function loadOverview() {
     document.getElementById('overview-revenue-chart').innerHTML = renderBars(data.revenue_by_month,'month','amount',formatInr);
     document.getElementById('recent-orders').innerHTML = renderRecentOrders(data.recent_orders);
     document.getElementById('recent-tickets').innerHTML = renderRecentTickets(data.recent_tickets);
+    updateOpsBriefingAvailability();
   } catch (err) { showToast(`Overview failed: ${err.message}`,'error'); }
 }
 
@@ -522,7 +558,7 @@ async function loadCustomers() {
   target.innerHTML = '<div class="loading-state">Loading customer summaries…</div>';
   try {
     const data = await apiFetch(`/api/customers?q=${encodeURIComponent(q)}&page=${customerPage}&limit=25`);
-    target.innerHTML = data.customers.length ? `<div class="table-wrap"><table><thead><tr><th>Customer</th><th>Phone</th><th>Orders</th><th>Total spend</th><th>Latest order</th><th>Open tickets</th><th>Signals</th><th></th></tr></thead><tbody>${data.customers.map(c=>`<tr><td><strong>${escapeHtml(c.name)}</strong></td><td class="mono">${escapeHtml(c.phone)}</td><td>${c.total_orders}</td><td>${formatInr(c.total_spend)}</td><td>${formatDateTime(c.latest_order_at)}</td><td>${c.open_tickets}</td><td>${c.repeat_customer?'<span class="badge badge-channel">Repeat</span>':''} ${c.delayed_order?'<span class="badge badge-flag-stale">Delayed</span>':''} ${c.unresolved_complaint?'<span class="badge badge-open">Open issue</span>':''}</td><td><button class="btn btn-secondary btn-sm customer-detail-btn" data-phone="${escapeHtml(c.phone)}">View</button></td></tr>`).join('')}</tbody></table></div><div class="pagination"><button id="customer-prev" class="btn btn-secondary btn-sm" ${data.page<=1?'disabled':''}>Previous</button><span>Page ${data.page} of ${Math.max(1,data.pages)} · ${data.total} customers</span><button id="customer-next" class="btn btn-secondary btn-sm" ${data.page>=data.pages?'disabled':''}>Next</button></div>` : '<div class="empty-state">No customers match this search.</div>';
+    target.innerHTML = data.customers.length ? `<div class="table-wrap customer-table-wrap"><table class="customer-table"><thead><tr><th>Customer</th><th>Phone</th><th>Orders</th><th>Total spend</th><th>Latest order</th><th>Open tickets</th><th>Signals</th><th>Action</th></tr></thead><tbody>${data.customers.map(c=>`<tr><td><strong>${escapeHtml(c.name)}</strong></td><td class="mono">${escapeHtml(c.phone)}</td><td>${c.total_orders}</td><td class="tabular-nums">${formatInr(c.total_spend)}</td><td class="customer-latest-order">${formatCompactDateTime(c.latest_order_at)}</td><td>${c.open_tickets}</td><td>${c.repeat_customer?'<span class="badge badge-channel">Repeat</span>':''} ${c.delayed_order?'<span class="badge badge-flag-stale">Delayed</span>':''} ${c.unresolved_complaint?'<span class="badge badge-open">Open issue</span>':''}</td><td><button class="btn btn-secondary btn-sm customer-detail-btn" data-phone="${escapeHtml(c.phone)}">View</button></td></tr>`).join('')}</tbody></table></div><div class="pagination"><button id="customer-prev" class="btn btn-secondary btn-sm" ${data.page<=1?'disabled':''}>Previous</button><span>Page ${data.page} of ${Math.max(1,data.pages)} · ${data.total} customers</span><button id="customer-next" class="btn btn-secondary btn-sm" ${data.page>=data.pages?'disabled':''}>Next</button></div>` : '<div class="empty-state">No customers match this search.</div>';
   } catch(err) { target.innerHTML=`<div class="inline-feedback error">${escapeHtml(err.message)}</div>`; }
 }
 
@@ -570,6 +606,12 @@ function appendChatMessage(role, text, sources = [], payload = null) {
     }
   } else body.textContent=text;
   article.append(body);
+  if (role === 'assistant') {
+    const actions = document.createElement('div');
+    actions.className = 'chat-message-actions';
+    audioAssistant.addListenControl(actions, text);
+    article.append(actions);
+  }
   if(role==='assistant' && payload) {
     const source=document.createElement('div'); source.className='chat-source';
     const title=document.createElement('strong'); title.textContent=payload.relevance_label || (sources.length?'Relevant sources retrieved':'No relevant source'); source.append(title);
@@ -579,6 +621,7 @@ function appendChatMessage(role, text, sources = [], payload = null) {
     source.append(actions);article.append(source);
   }
   box.append(article);box.scrollTop=box.scrollHeight;
+  if (role === 'assistant' && audioAssistant.autoRead) audioAssistant.speak(text);
 }
 
 async function askBrewBuddy(question) {
@@ -615,7 +658,7 @@ function setupEventHandlers() {
   document.getElementById('kb-search-form').addEventListener('submit',e=>{e.preventDefault();loadKnowledgeBase();});
   document.getElementById('kb-category').addEventListener('change',loadKnowledgeBase);
   document.getElementById('chat-form').addEventListener('submit',e=>{e.preventDefault();const input=document.getElementById('chat-question');const q=input.value;input.value='';askBrewBuddy(q);});
-  document.getElementById('clear-chat').addEventListener('click',()=>{document.getElementById('chat-messages').innerHTML='<div class="chat-welcome"><strong>How can I help?</strong><span>Ask about brewing, storage, products, caffeine, or order support.</span><div class="suggested-questions"><button class="chip-btn" data-question="How do I make cold brew at home?">Cold brew recipe</button><button class="chip-btn" data-question="How long does cold brew last after opening?">Storage</button><button class="chip-btn" data-question="What is the caffeine in one bottle?">Caffeine</button></div></div>';});
+  document.getElementById('clear-chat').addEventListener('click',()=>{audioAssistant.stopAll();document.getElementById('chat-messages').innerHTML='<div class="chat-welcome"><strong>How can I help?</strong><span>Ask about brewing, storage, products, caffeine, or order support.</span><div class="suggested-questions"><button class="chip-btn" data-question="How do I make cold brew at home?">Cold brew recipe</button><button class="chip-btn" data-question="How long does cold brew last after opening?">Storage</button><button class="chip-btn" data-question="What is the caffeine in one bottle?">Caffeine</button></div></div>';});
 
   document.getElementById('search-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -758,7 +801,5 @@ function setupEventHandlers() {
 }
 
 setupEventHandlers();
+window.addEventListener('beforeunload', () => audioAssistant.destroy(), { once: true });
 activatePage('overview');
-refreshDashboard().catch((err) => {
-  showToast(`Failed to load dashboard: ${err.message}`, 'error');
-});

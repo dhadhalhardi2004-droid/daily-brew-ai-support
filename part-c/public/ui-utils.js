@@ -13,7 +13,7 @@ export function formatDateTime(iso) {
 export function formatCompactDateTime(iso) {
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return escapeHtml(iso);
-  return new Date(time).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return new Date(time).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(/\b(am|pm)\b/i, (marker) => marker.toUpperCase());
 }
 
 export function formatMonth(value) {

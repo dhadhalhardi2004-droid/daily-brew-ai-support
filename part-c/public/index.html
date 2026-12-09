@@ -49,7 +49,7 @@
   <main id="main-content" class="container main-content">
     <header class="page-header" aria-live="polite">
       <div><h1 id="page-title">Overview</h1><p id="page-subtitle">A clear view of orders, customer questions, and items that may need attention.</p></div>
-      <div class="page-header-actions"><span id="last-updated" class="last-updated">Data not yet refreshed</span><button type="button" id="refresh-all-btn" class="btn btn-secondary btn-sm" aria-label="Refresh current page data">Refresh</button></div>
+      <div class="page-header-actions"><span id="last-updated" class="last-updated">Data not yet refreshed</span><button type="button" id="ops-briefing-btn" class="btn btn-secondary btn-sm" title="Briefing becomes available after live dashboard data loads" disabled>▶ <span>Play Ops Briefing</span></button><button type="button" id="refresh-all-btn" class="btn btn-secondary btn-sm" aria-label="Refresh current page data">Refresh</button></div>
     </header>
     <!-- 1. Dashboard Overview -->
     <section id="overview-section" class="overview-section app-page-content" data-page-content="overview" aria-label="Overview metrics and attention alerts">
@@ -250,39 +250,34 @@
     </section>
 
     <section id="orders-page" class="app-page-content" data-page-content="orders" hidden>
-      <div class="section-heading"><div><h2>Orders</h2><p class="section-sub">Find orders, check their current status, and review delivery details. Delay alerts use order date as a proxy.</p></div></div>
       <div class="card"><div class="toolbar"><label>Status <select id="orders-status"><option value="all">All statuses</option><option>packed</option><option>shipped</option><option>delivered</option><option>returned</option></select></label><label class="check-label"><input type="checkbox" id="orders-delayed"> Delayed only (&gt;7 days)</label><span id="orders-count" class="muted"></span></div><div id="orders-table"></div><div class="pagination"><button id="orders-prev" class="btn btn-secondary btn-sm">Previous</button><span id="orders-page-note"></span><button id="orders-next" class="btn btn-secondary btn-sm">Next</button></div></div>
     </section>
 
     <section id="customers-page" class="app-page-content" data-page-content="customers" hidden>
-      <div class="section-heading"><div><h2>Customers</h2><p class="section-sub">Search customer history, recent orders, and open support questions in one place.</p></div></div>
       <div class="card"><form id="customer-search-form" class="toolbar"><label class="search-label">Search customers <input id="customer-search" type="search" placeholder="Name, phone, or order ID"></label><button class="btn btn-primary btn-sm">Search</button></form><div id="customers-table"></div><div id="customer-detail"></div></div>
     </section>
 
     <section id="brew-buddy-page" class="app-page-content" data-page-content="brew-buddy" hidden>
-      <div class="section-heading"><div><h2>Brew Buddy AI</h2><p class="section-sub">Get answers grounded in Daily Brew guidance, with sources shown for review.</p></div><button id="clear-chat" class="btn btn-secondary btn-sm">Clear conversation</button></div>
-      <div class="chat-layout card"><div id="chat-messages" class="chat-messages"><div class="chat-welcome"><strong>How can I help?</strong><span>Ask about brewing, storage, products, caffeine, or order support.</span><div class="suggested-questions"><button class="chip-btn" data-question="How do I make cold brew at home?">Cold brew recipe</button><button class="chip-btn" data-question="How long does cold brew last after opening?">Storage</button><button class="chip-btn" data-question="What is the caffeine in one bottle?">Caffeine</button></div></div></div><form id="chat-form" class="chat-form"><label class="sr-only" for="chat-question">Your question</label><textarea id="chat-question" maxlength="1000" placeholder="Message Brew Buddy…" required></textarea><button class="btn btn-primary" id="chat-send">Send</button></form></div>
+      <div class="chat-layout card"><div class="chat-toolbar"><button type="button" id="auto-read-toggle" class="audio-toggle" aria-pressed="false">Auto-read replies <span>Off</span></button><button type="button" id="clear-chat" class="btn btn-secondary btn-sm">Clear conversation</button></div><div id="chat-messages" class="chat-messages"><div class="chat-welcome"><strong>How can I help?</strong><span>Ask about brewing, storage, products, caffeine, or order support.</span><div class="suggested-questions"><button class="chip-btn" data-question="How do I make cold brew at home?">Cold brew recipe</button><button class="chip-btn" data-question="How long does cold brew last after opening?">Storage</button><button class="chip-btn" data-question="What is the caffeine in one bottle?">Caffeine</button></div></div></div><form id="chat-form" class="chat-form"><label class="sr-only" for="chat-question">Your question</label><textarea id="chat-question" maxlength="1000" placeholder="Message Brew Buddy…" required></textarea><button type="button" id="chat-mic" class="audio-icon-btn" aria-label="Start voice dictation" title="Dictate in English or Hinglish"></button><button class="btn btn-primary" id="chat-send">Send</button></form></div>
     </section>
 
     <section id="analytics-page" class="app-page-content" data-page-content="analytics" hidden>
-      <div class="section-heading"><div><h2>Analytics</h2><p class="section-sub">Explore actual order, revenue, support, and assistant performance data.</p></div></div>
       <div id="analytics-kpis" class="kpi-grid"></div><div class="overview-panels"><article class="card"><h2>Orders by status</h2><div id="analytics-orders-chart" class="bar-chart"></div></article><article class="card"><h2>Ticket status</h2><div id="analytics-tickets-chart" class="bar-chart"></div></article></div>
       <div class="overview-panels"><article class="card"><h2>Ticket volume over time</h2><div id="analytics-ticket-volume" class="bar-chart"></div></article><article class="card"><h2>Ticket categories</h2><p class="section-sub">Rule-based grouping from ticket message text.</p><div id="analytics-ticket-categories" class="bar-chart"></div></article></div>
       <article class="card"><h2>Brew Buddy evaluation performance</h2><p class="section-sub">Only completed answers are included in averages. Partial runs are labeled as such.</p><div id="ai-evaluation"></div></article>
     </section>
 
     <section id="knowledge-page" class="app-page-content" data-page-content="knowledge-base" hidden>
-      <div class="section-heading"><div><h2>Knowledge Base</h2><p class="section-sub">Browse the approved product and support guidance used by Brew Buddy.</p></div></div>
       <div class="card"><form id="kb-search-form" class="toolbar"><label>Search entries <input id="kb-search" type="search" placeholder="Topic, title, or text"></label><label>Category <select id="kb-category"><option value="">All categories</option></select></label><button class="btn btn-primary btn-sm">Apply</button></form><div id="kb-entry-list" class="kb-grid"></div></div>
     </section>
 
     <section id="settings-page" class="app-page-content" data-page-content="settings" hidden>
-      <div class="section-heading"><div><h2>Settings</h2><p class="section-sub">Review how this internal support workspace is configured and its current boundaries.</p></div></div>
       <div class="card settings-grid"><div><span class="eyebrow">Workspace</span><strong>Daily Brew Customer Support</strong><p>Order and ticket records are stored locally for this internal workspace.</p></div><div><span class="eyebrow">AI assistant</span><strong>Gemini</strong><p>Provider access is configured on the server. The browser never receives the secret key.</p></div><div><span class="eyebrow">Access</span><strong>Internal prototype</strong><p>Sign-in and agent permissions are not implemented. Keep this workspace on a trusted network.</p></div><div><span class="eyebrow">Delivery alerts</span><strong>Seven-day review rule</strong><p>Order creation date is used because the available records do not include a dispatch timestamp.</p></div></div>
     </section>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="audio-status" class="audio-status" role="status" aria-live="polite" hidden></div>
   <dialog id="order-detail-dialog" class="order-dialog"><div id="order-detail-content"></div></dialog>
   <script type="module" src="/app.js"></script>
 </body>

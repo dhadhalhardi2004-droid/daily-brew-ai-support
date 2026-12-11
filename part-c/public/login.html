@@ -22,10 +22,15 @@
         <input id="login-email" name="email" type="email" autocomplete="username" required maxlength="254" placeholder="you@dailybrew.com">
         <label for="login-password">Password</label>
         <input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="200" placeholder="Enter your password">
+        <p id="login-notice" class="flow-message success" role="status" hidden></p>
         <p id="login-error" class="login-error" role="alert" hidden></p>
         <button id="login-submit" class="btn btn-primary" type="submit">Sign in</button>
       </form>
-      <p class="login-footnote">Demo accounts are available for local evaluation. Ask your workspace administrator for access.</p>
+      <div class="auth-divider"><span>or</span></div>
+      <label class="terms-row google-terms"><input id="google-terms" type="checkbox"><span>I accept the Terms and Conditions for the support workspace.</span></label>
+      <button id="google-signin" type="button" class="google-button"><span class="google-mark" aria-hidden="true">G</span>Continue with Google</button>
+      <div class="auth-links"><a href="/register.html">Request an account</a><a href="/forgot-password.html">Forgot password?</a></div>
+      <p class="login-footnote">New accounts are ready to use as soon as email verification is complete.</p>
     </section>
     <p class="login-legal">Daily Brew internal workspace</p>
   </main>

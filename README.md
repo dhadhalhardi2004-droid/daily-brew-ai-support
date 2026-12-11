@@ -8,7 +8,7 @@ JavaScript / Node.js implementation of the Daily Brew assignment covering:
 
 Part C now includes **Overview, Orders, Customers, Support Inbox, Brew Buddy AI, Analytics, Knowledge Base, and Settings**. It preserves the assignment workflows and adds SQLite-backed metrics, bounded order pagination, customer profiles, transparent rule-based ticket priority, saved reply history, AI source excerpts, and persisted answer feedback. Analytics includes monthly revenue and ticket volume, status breakdowns, and rule-based ticket categories. Ticket reply suggestions use a constrained AI draft mode and remain editable. The interface uses a responsive warm coffee palette and works as an internal operations prototype. Brew Buddy also offers optional browser-native English-India voice dictation and read-aloud, plus an Overview audio briefing built from the latest loaded dashboard metrics; these controls gracefully disable when browser speech features are unavailable.
 
-The order detail timeline shows only the actual creation date and current recorded status; no shipment events are fabricated. Charts use database aggregations, while evaluation analytics read the saved result JSON and label incomplete runs as partial. Knowledge Base is read-only over root `/kb` JSON entries. Feedback informs analytics only and does not train the model. The workspace now uses bcrypt password hashes, HttpOnly SameSite cookies, expiring SQLite-backed sessions, and Admin / Support Agent roles. The mobile navigation opens as a drawer.
+The order detail timeline shows only the actual creation date and current recorded status; no shipment events are fabricated. Charts use database aggregations, while evaluation analytics read the saved result JSON and label incomplete runs as partial. The Knowledge Base reads the root `/kb` JSON entries directly; Admins can add, edit, and archive-delete articles, while Support Agents have read-only access. Article IDs are retained, archived IDs are not reused, and retrieval reads the current files so edits are reflected without a second KB copy or SQLite migration. Feedback informs analytics only and does not train the model. Accounts use bcrypt password hashes, email verification, automatic activation after verified email or Google OIDC, short-lived signed access JWT cookies, rotating opaque refresh cookies, CSRF checks, and Admin / Support Agent authorization. All business APIs validate current account status and role on the server. Registration and password reset email require SMTP configuration; Google sign-in requires a configured OAuth web client. Neither provider was verified against live credentials as part of the offline test suite.
 
 `npm start` launches the Part B Brew Buddy API on loopback port 3101 and Part C on port 3000. The two code trees remain decoupled and communicate over HTTP using a random per-launch internal token. Gemini is called only by the server. Live courier connections and sending through WhatsApp/email are out of scope.
 
@@ -26,7 +26,8 @@ npm install
 
 # 2. Configure environment variables (for live Part B Gemini evaluation)
 test -f .env || cp .env.example .env
-# Set unique DEMO_ADMIN_PASSWORD and DEMO_AGENT_PASSWORD values (12+ characters).
+# Set ADMIN_BOOTSTRAP_EMAIL and a unique ADMIN_BOOTSTRAP_PASSWORD (12+ characters).
+# For registration and password reset, configure SMTP variables below.
 # Set GEMINI_API_KEY only if you want live Brew Buddy answers/evaluation.
 
 # 3. Generate ~1,000 orders + tickets CSVs and seed SQLite database (Part C)
@@ -40,9 +41,17 @@ npm start
 # Open http://localhost:3000
 ```
 
-Environment variables: `DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD` and `DEMO_AGENT_EMAIL` / `DEMO_AGENT_PASSWORD` provision local evaluation accounts on first startup. Passwords must be 12+ characters and are stored as bcrypt hashes. `ADMIN_EMAIL` / `ADMIN_PASSWORD` bootstrap the initial production administrator when `NODE_ENV=production`; set a unique password of at least 12 characters. Existing accounts are not overwritten on restart. `GEMINI_API_KEY` is required only for live Gemini answers/evaluation. `GEMINI_BASELINE_MODEL` and `GEMINI_OPTIMIZED_MODEL` optionally override model IDs; `USD_TO_INR` sets the estimate conversion rate; `GEMINI_TIMEOUT_MS` sets the per-request timeout; `PORT` sets the Part C server port; `BREW_BUDDY_PORT` sets the local AI service port; `BREW_BUDDY_URL` configures the Part C proxy target; and `DB_PATH` optionally overrides the SQLite file location. `npm start` generates the internal Part B service token at runtime. Do not set or commit that token. Defaults and blank secret placeholders are listed in [.env.example](.env.example).
+Environment variables are documented in [.env.example](.env.example). `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` create the first administrator when no approved active administrator exists; they are not public registration fields. Choose a unique password that meets the 12-character mixed-case, digit, and symbol policy. Bootstrap runs automatically when the Part C server starts. It only inserts a new Admin for an unused email; it never promotes an existing user or changes an existing Admin's password. If bootstrap credentials are partially configured or invalid, startup fails with a credential-safe error. If the configured email belongs to a non-Admin account, startup also fails without changing that account. `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `OTP_HASH_SECRET` must each be independently generated random values of at least 32 characters in production; local development uses ephemeral process-only fallback secrets when blank. SMTP fields enable registration verification and password reset mail. Google OAuth fields enable the official authorization-code flow. `GEMINI_API_KEY` is required only for live Brew Buddy answers/evaluation. `GEMINI_BASELINE_MODEL` and `GEMINI_OPTIMIZED_MODEL` optionally override model IDs; `USD_TO_INR` sets the estimate conversion rate; `GEMINI_TIMEOUT_MS` sets the per-request timeout; `PORT` sets the Part C server port; `BREW_BUDDY_PORT` sets the local AI service port; `BREW_BUDDY_URL` configures the Part C proxy target; `FRONTEND_URL` sets the allowed browser origin; and `DB_PATH` optionally overrides the SQLite file location. `npm start` generates the internal Part B service token at runtime. Do not set or commit that token.
 
-Local demo account emails default to `admin@dailybrew.local` and `agent@dailybrew.local`; choose their passwords in your ignored `.env` file. The Admin can create additional users through `POST /api/auth/users`. Support Agents can use the support workspace and save replies, but cannot create accounts. Sessions expire after 12 hours and are revoked at logout. The session cookie is `HttpOnly`, `SameSite=Strict`, and uses `Secure` in production. Never reuse local demo passwords on a public deployment.
+No demo credentials are hardcoded. To bootstrap a local Admin, set a valid `ADMIN_BOOTSTRAP_EMAIL` and strong `ADMIN_BOOTSTRAP_PASSWORD` in the ignored `.env`, then run `npm start`; login is at `http://localhost:3000/login.html`. Bootstrap is create-only: changing the environment password later does not reset an existing account. Public email accounts become active after OTP verification, and first-time Google accounts become active after server-verified OIDC identity. Existing verified active `pending_approval` accounts are safely migrated to `approved`; suspended, rejected, unverified, and inactive records are not activated by this migration. Admins can still view users, reject pending unverified requests, suspend active users, and reactivate suspended users via **User Management**. Support Agents cannot access user-management APIs or choose their own role. New email accounts are blocked only until OTP verification. Access JWTs live for 10 minutes; refresh tokens live for 7 days, rotate on use, and are stored only as hashes. Cookies are HttpOnly (the separate CSRF token is intentionally readable by same-origin frontend JavaScript), SameSite=Strict, and Secure in production. Revocation is checked against SQLite on every protected request.
+
+### Configure SMTP (registration and password reset)
+
+Obtain SMTP host, port, username, password/app password, and verified sender address from your mail provider. Put them in the ignored `.env` as `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM`. Port 465 uses implicit TLS; port 587 uses STARTTLS. Do not commit credentials. If these values are absent, registration and reset emails cannot be sent; password login for an already bootstrapped Admin remains available.
+
+### Configure Google OAuth (optional)
+
+In Google Cloud Console, create or select a project. Configure the OAuth consent screen (choose **External** for eligible accounts outside one Google Workspace organization; use **Internal** only when all users belong to the owning Workspace organization) and add test users while the app is in Testing. Under Google Auth Platform → Clients, create an OAuth Client ID of type **Web application**. Set Authorized JavaScript origins to `http://localhost:3000` for local use (Google’s local-development guidance also lists `http://localhost`); for production, add the exact public origin such as `https://support.example.com` with no path. Add the redirect URI exactly as `http://localhost:3000/api/auth/google/callback` locally. The code’s actual handler is `GET /api/auth/google/callback`, configured by `GOOGLE_CALLBACK_URL` (the `.env.example` default matches). For production, set that variable and the client’s Authorized redirect URI to the same full HTTPS URL, including path and port if any. Redirect URIs must exactly match the configured value. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CALLBACK_URL` in `.env`; keep the Client Secret server-side. The server validates Google’s signed ID token, issuer, audience, expiration, verified email, nonce, and state. New Google identities activate immediately as Support Agents. If the verified Google email belongs to an existing verified, active account, the user is sent to a short-lived linking page and must re-enter that account’s current password; password, role, and user ID are preserved. Suspended, rejected, or unverified accounts cannot link. Live OAuth and SMTP delivery require provider credentials and have not been represented as verified by automated tests. See Google’s [web-server OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server?csw=1) and [web client ID setup](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid).
 
 To run **Part B** live evaluation against the Gemini API (requires a valid `GEMINI_API_KEY` in `.env`):
 ```bash
@@ -115,20 +124,37 @@ Good-answer counts are manual checks of completed answers against [eval/expected
 | Method | Endpoint | Description |
 |---|---|---|
 | `POST` | `/api/auth/login` | Verifies credentials and issues an HttpOnly session cookie |
-| `POST` | `/api/auth/logout` | Revokes the current session and clears its cookie |
-| `GET` | `/api/auth/session` | Returns the current signed-in user and role |
-| `POST` | `/api/auth/users` | Admin-only account creation for Admin and Support Agent roles |
+| `POST` | `/api/auth/register` | Creates a pending Support Agent account and sends email OTP |
+| `POST` | `/api/auth/verify-email` | Verifies one-time email code and activates the account |
+| `POST` | `/api/auth/resend-verification` | Resends verification code subject to cooldown/rate limits |
+| `POST` | `/api/auth/forgot-password`, `/api/auth/reset-password` | Generic reset request and single-use OTP password update |
+| `GET` | `/api/auth/google/start`, `/api/auth/google/callback` | Google OAuth 2.0 authorization-code flow (optional configuration) |
+| `GET` | `/api/auth/google/link-intent` | Read the short-lived Google link challenge (email only) |
+| `POST` | `/api/auth/google/link` | CSRF-protected account password re-authentication and Google linking |
+| `POST` | `/api/auth/refresh` | Rotates the refresh token and issues a new access token |
+| `POST` | `/api/auth/logout` | Revokes the current refresh-token family and clears cookies (CSRF required) |
+| `GET` | `/api/auth/session` | Returns current approved session, or unauthenticated state |
+| `GET` | `/api/auth/profile`, `PATCH /api/auth/profile` | Read/update the signed-in user’s own name |
+| `GET` | `/api/auth/users?status=` | Admin-only account list, optionally filtered by status |
+| `POST` | `/api/auth/users/:id/approve\|reject\|suspend\|reactivate` | Admin-only account lifecycle controls (CSRF required) |
 | `GET` | `/api/health` | Returns DB status and counts (`orders`, `tickets`, `openTickets`) |
 | `GET` | `/api/orders/search?q=<query>` | Searches by `order_id`, `awb`, or `customer_phone`; returns **all** orders for that customer sorted newest first |
-| `GET` | `/api/tickets?status=open\|resolved\|all` | Lists tickets enriched with the customer's latest order, status-based suggested reply, and flags |
-| `POST` | `/api/tickets/:ticketId/reply` | Persists edited `replyText` (`sent_reply`, `replied_at`) and optionally resolves the ticket (`markResolved`) |
+| `GET` | `/api/tickets?status=&priority=&assignedTo=&overdue=&q=` | Search/filter ticket workflow, priority, assignee, SLA and customer/order identifiers |
+| `PATCH` | `/api/tickets/:ticketId/workflow` | Update workflow status, priority, and (Admin only) agent assignment; Support Agents can assign only to themselves |
+| `POST` | `/api/tickets/:ticketId/internal-notes` | Add a staff-only note (never included in customer replies) |
+| `GET` | `/api/tickets/:ticketId/activity` | Returns staff-visible ticket activity and reply history |
+| `POST` | `/api/tickets/:ticketId/ai-draft` | Generates an editable, retrieved-context reply draft; never sends or saves it |
+| `POST` | `/api/tickets/:ticketId/reply` | Persists an explicitly reviewed reply, status, and AI-assisted indicator |
 | `GET` | `/api/flags?days=7` | Lists orders `shipped` more than `days` ago and customers with `> 1` open ticket |
 | `GET` | `/api/overview` | Real SQLite KPIs, status counts, monthly revenue, recent orders and tickets |
 | `GET` | `/api/orders?status=all&page=1&limit=25&delayed=false` | Paginated newest-first orders with status and delayed filters |
-| `GET` | `/api/customers?q=&page=1&limit=25` | Customer aggregation searchable by name, phone, or order ID |
-| `GET` | `/api/customers/:phone` | Customer profile, full order history, and ticket history |
+| `GET` | `/api/customers?q=&page=1&limit=25` | Customer aggregation searchable by name, recorded email, phone, or order ID; groups only by normalized phone identifier |
+| `GET` | `/api/customers/:phone` | Customer 360 profile, orders, tickets, staff interaction timeline, and recorded issue themes |
 | `GET` | `/api/analytics` | Business metrics, partial/complete evaluation metrics, and AI feedback counts |
-| `GET` | `/api/knowledge-base?q=&category=` | Read-only search across root JSON knowledge entries |
+| `GET` | `/api/knowledge-base?q=&category=` | Search root JSON knowledge entries; responses retain article IDs and categories |
+| `POST` | `/api/knowledge-base` | Admin-only validated article creation |
+| `PUT` | `/api/knowledge-base/:id` | Admin-only validated article update |
+| `DELETE` | `/api/knowledge-base/:id` | Admin-only archive delete; archived IDs are reserved |
 | `POST` | `/api/brew-buddy/answer` | Proxies to the separate loopback Part B service and returns retrieved source metadata |
 | `POST` | `/api/brew-buddy/feedback` | Persists helpful/not-helpful feedback and source IDs to SQLite |
 | `GET` | `/api/tickets/:ticketId/replies` | Returns persisted reply history |
@@ -140,9 +166,9 @@ Good-answer counts are manual checks of completed answers against [eval/expected
   1. `status = 'shipped'` and `created_at` older than 7 days (`created_at` is used as the timestamp since the CSV schema has no separate `shipped_at` column).
   2. Customers with `COUNT(*) > 1` where `tickets.status = 'open'`.
 
-Customer and analytics routes use parameterized SQLite queries. Pagination is bounded to 100 rows. Ticket priority is a documented text/order rule with a displayed reason, not a machine-learning score. The app initializes `ticket_replies` and `ai_feedback` tables safely using `CREATE TABLE IF NOT EXISTS`.
+Customer and analytics routes use parameterized SQLite queries. Pagination is bounded to 100 rows. Ticket priority is a displayed rule-based or agent-set value, not a machine-learning score. Additive migration 3 adds workflow state, priority, assignment, SLA timestamps, optional ticket email, AI-assisted reply metadata, internal notes, and ticket activity. Existing `tickets.status` remains `open`/`resolved` for compatibility; the new workflow field supports Open, In Progress, Pending Customer, and Resolved. Internal notes and activity APIs require the authenticated workspace session. AI ticket drafts send a sanitized current ticket message and at most one matched/latest order record to the existing retrieval-backed Part B service; the draft is not persisted until an agent explicitly saves it. No outbound email or messaging provider is configured, so Save Reply records the reply in SQLite rather than sending it to a customer. Default SLA targets are 48/24/8/4 hours (Low/Medium/High/Urgent), configurable with `TICKET_SLA_LOW_HOURS`, `TICKET_SLA_MEDIUM_HOURS`, `TICKET_SLA_HIGH_HOURS`, and `TICKET_SLA_URGENT_HOURS`. Legacy source timestamps have no timezone marker; newly written workflow and SLA timestamps use UTC ISO timestamps. Customer identity is based on exact normalized phone numbers, never names. The order/ticket seed inserts missing rows only and no longer clears existing business records.
 
-All Part C APIs except sign-in, sign-out, and session inspection require a valid session. The dashboard document redirects unauthenticated users to sign-in. The Part B loopback endpoint also requires a random internal token supplied by `npm start`; direct unauthenticated calls are rejected. Automated route tests can explicitly opt out of the auth middleware for isolated business-logic tests; separate integration tests cover access control and roles.
+All Part C business APIs require an approved authenticated session. State-changing cookie-authenticated requests require a matching CSRF cookie/header pair. The dashboard document redirects unauthenticated visitors to sign-in; pending, rejected, or suspended accounts cannot reach it or business APIs. User lifecycle endpoints require Admin role on the server. The Part B loopback endpoint also requires a random internal token supplied by `npm start`; direct unauthenticated calls are rejected. Automated business-route tests opt out of auth only in isolated fixtures; auth integration tests exercise the protected app path.
 
 ### Screenshots
 
@@ -184,9 +210,11 @@ To launch Daily Brew in **Dubai** (AED prices, faster local delivery windows, En
   - Hinglish retrieval uses a curated synonym map rather than multilingual embeddings, which could miss unseen regional slang.
   - Part C "Send Reply" persists replies to SQLite as an internal workflow simulation without connecting to live WhatsApp/email APIs.
   - Brew Buddy chat and AI ticket suggestions require a working Gemini key; deterministic order reply templates work without Gemini.
-  - There is no agent assignment or account recovery flow yet; administrators create accounts through the protected API.
+  - Customer email is not present in the supplied order/ticket records; the profile reports it as unavailable until an email is actually recorded on a ticket.
+  - Ticket-to-customer identity is based on phone numbers because the provided order and ticket dataset contains no shared customer ID.
+  - Agent assignments and notes are internal workflow records; this prototype does not connect to live email/WhatsApp delivery.
   - Automated checks do not replace a manual browser walkthrough at desktop and mobile sizes.
 - **With another week:**
   - Add an LLM-as-judge script alongside manual grading in `eval/runEval.js` and add response caching for repeated FAQ phrasings.
   - Add a `shipped_at` column + webhook listener from Delhivery/BlueDart for real-time courier status updates.
-  - Add pagination on the ticket queue and authentication/agent assignment for multi-agent support teams.
+  - Add ticket queue pagination and connect explicitly configured email/WhatsApp providers for actual customer delivery.

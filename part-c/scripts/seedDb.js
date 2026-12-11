@@ -22,20 +22,23 @@ export function seedDatabase({
   const db = openDatabase(dbPath);
 
   const insertOrder = db.prepare(`
-    INSERT INTO orders (order_id, customer_phone, customer_name, created_at, status, courier, awb, pincode, items, total)
+    INSERT OR IGNORE INTO orders (order_id, customer_phone, customer_name, created_at, status, courier, awb, pincode, items, total)
     VALUES (@order_id, @customer_phone, @customer_name, @created_at, @status, @courier, @awb, @pincode, @items, @total)
   `);
 
   const insertTicket = db.prepare(`
-    INSERT INTO tickets (ticket_id, customer_phone, created_at, channel, message, status)
-    VALUES (@ticket_id, @customer_phone, @created_at, @channel, @message, @status)
+    INSERT OR IGNORE INTO tickets (ticket_id, customer_phone, created_at, channel, message, status, workflow_status, updated_at, sla_due_at)
+    VALUES (@ticket_id, @customer_phone, @created_at, @channel, @message, @status, @status, @created_at, NULL)
   `);
+  const insertTicketCreated = db.prepare(`INSERT INTO ticket_activity(ticket_id,event_type,details_json,created_at)
+    VALUES(?, 'ticket_created', '{}', ?) `);
 
   const seedTx = db.transaction(() => {
-    db.exec('DELETE FROM tickets; DELETE FROM orders;');
+    let ordersAdded = 0;
+    let ticketsAdded = 0;
 
     for (const o of orders) {
-      insertOrder.run({
+      ordersAdded += insertOrder.run({
         order_id: o.order_id.trim(),
         customer_phone: o.customer_phone.trim(),
         customer_name: o.customer_name.trim(),
@@ -46,11 +49,11 @@ export function seedDatabase({
         pincode: o.pincode.trim(),
         items: o.items.trim(),
         total: Number(o.total),
-      });
+      }).changes;
     }
 
     for (const t of tickets) {
-      insertTicket.run({
+      const result = insertTicket.run({
         ticket_id: t.ticket_id.trim(),
         customer_phone: t.customer_phone.trim(),
         created_at: t.created_at.trim(),
@@ -58,13 +61,16 @@ export function seedDatabase({
         message: t.message.trim(),
         status: t.status.trim().toLowerCase(),
       });
+      ticketsAdded += result.changes;
+      if (result.changes) insertTicketCreated.run(t.ticket_id.trim(), t.created_at.trim());
     }
+    return { ordersAdded, ticketsAdded };
   });
 
-  seedTx();
+  const imported = seedTx();
   db.close();
 
-  return { ordersImported: orders.length, ticketsImported: tickets.length };
+  return { ordersImported: imported.ordersAdded, ticketsImported: imported.ticketsAdded };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {

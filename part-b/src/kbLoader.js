@@ -33,6 +33,8 @@ export function loadKbEntries(kbDir = KB_DIR) {
       id: parsed.id,
       topic: parsed.topic,
       keywords: Array.isArray(parsed.keywords) ? parsed.keywords : [],
+      title: typeof parsed.title === 'string' ? parsed.title : '',
+      question: typeof parsed.question === 'string' ? parsed.question : '',
       text: parsed.text,
     };
   });

@@ -97,7 +97,7 @@ export function createRetriever(entries) {
 
   // Give topic & keywords extra weight by repeating them once in the indexed document.
   const docs = entries.map((entry) => {
-    const weightedText = `${entry.topic} ${entry.keywords.join(' ')} ${entry.keywords.join(' ')} ${entry.text}`;
+    const weightedText = `${entry.topic} ${entry.keywords.join(' ')} ${entry.keywords.join(' ')} ${entry.title || ''} ${entry.question || ''} ${entry.text}`;
     const tokens = tokenize(weightedText, { expandSynonyms: false });
     const termFreq = new Map();
     for (const t of tokens) {

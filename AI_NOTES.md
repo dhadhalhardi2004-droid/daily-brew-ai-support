@@ -16,9 +16,10 @@ I cannot truthfully identify a user decision against an AI suggestion from the a
 
 ## Development choices in this transformation
 
-- Kept Express, SQLite, vanilla JavaScript, and the existing assignment architecture; no runtime dependencies were added.
+- Kept Express, SQLite, vanilla JavaScript, and the existing assignment architecture. The authentication work added maintained packages for bcrypt password hashing, JWT verification, SMTP email, security headers, CORS, rate limiting, and Google OAuth/OIDC; no frontend framework or infrastructure service was introduced.
 - Used a separate local HTTP boundary for Brew Buddy so the Part B and Part C source trees remain decoupled.
 - Kept the knowledge base read-only and displayed retrieved source IDs/excerpts to avoid introducing conflicting KB copies.
 - Preserved the shipment-delay proxy's limitation: order creation time is used because no shipped timestamp exists.
 - Automated tests and API smoke checks were run. An interactive browser walkthrough was not completed because the browser-control runtime failed to initialize in this environment; no screenshot or responsive visual inspection is claimed.
 - The first restricted test run could not bind a local test server (`listen EPERM`). The complete test suite was then run with approved loopback access; this did not enable external network calls or call Gemini.
+- Authentication verification used mocked SMTP and Google identity clients. Real provider delivery/sign-in was not attempted because no provider credential validation was requested or performed; the integration remains dependent on user-supplied configuration.

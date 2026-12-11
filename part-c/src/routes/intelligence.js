@@ -1,14 +1,19 @@
 import { Router } from 'express';
-import { getOverview, listOrders, listCustomers, getCustomer, getAnalytics, searchKnowledgeBase } from '../services/intelligenceService.js';
+import { getOverview, listOrders, listCustomers, getCustomer, getAnalytics } from '../services/intelligenceService.js';
+import { createKnowledgeArticle, deleteKnowledgeArticle, searchKnowledgeArticles, updateKnowledgeArticle } from '../services/knowledgeBaseService.js';
+import { requireRole } from './auth.js';
 
-export function createIntelligenceRouter(db, { getReferenceDate = () => new Date(), answerUrl = process.env.BREW_BUDDY_URL || 'http://127.0.0.1:3101/answer' } = {}) {
+export function createIntelligenceRouter(db, { getReferenceDate = () => new Date(), answerUrl = process.env.BREW_BUDDY_URL || 'http://127.0.0.1:3101/answer', kbDirectory } = {}) {
   const router = Router();
   router.get('/overview', (_req,res,next)=>{ try { res.json(getOverview(db,{referenceDate:getReferenceDate()})); } catch(e){next(e);} });
   router.get('/orders', (req,res,next)=>{ try { res.json(listOrders(db,{status:req.query.status||'all', delayed:req.query.delayed==='true',page:req.query.page,limit:req.query.limit,referenceDate:getReferenceDate()})); } catch(e){next(e);} });
   router.get('/customers', (req,res,next)=>{ try { res.json(listCustomers(db,{q:req.query.q,page:req.query.page,limit:req.query.limit,referenceDate:getReferenceDate()})); } catch(e){next(e);} });
   router.get('/customers/:phone', (req,res,next)=>{ try { const result=getCustomer(db,req.params.phone); if(!result)return res.status(404).json({error:'Customer not found.'}); res.json(result); } catch(e){next(e);} });
   router.get('/analytics', (_req,res,next)=>{ try { res.json(getAnalytics(db,{referenceDate:getReferenceDate()})); } catch(e){next(e);} });
-  router.get('/knowledge-base', (req,res,next)=>{ try { const entries=searchKnowledgeBase(db,{q:req.query.q,category:req.query.category}); const categories=[...new Set(searchKnowledgeBase(db).map(e=>e.topic))].sort(); res.json({entries,categories}); } catch(e){next(e);} });
+  router.get('/knowledge-base', (req,res,next)=>{ try { const all=searchKnowledgeArticles({directory:kbDirectory}); const entries=searchKnowledgeArticles({directory:kbDirectory,q:req.query.q,category:req.query.category}); const categoryStats=[...new Set(all.map(e=>e.topic))].sort().map(topic=>({topic,count:all.filter(e=>e.topic===topic).length})); res.json({entries,categories:categoryStats.map(item=>item.topic),categoryStats,articleCount:all.length,categoryCount:categoryStats.length}); } catch(e){next(e);} });
+  router.post('/knowledge-base', requireRole('admin'), (req,res,next)=>{ try { const article=createKnowledgeArticle(kbDirectory,req.body); db.prepare("INSERT INTO audit_logs (actor_user_id,event_type,ip_address,details_json,created_at) VALUES(?,'knowledge_article_created',?,?,?)").run(req.user.id,req.ip,JSON.stringify({id:article.id}),new Date().toISOString()); res.status(201).json({article}); } catch(e){next(e);} });
+  router.put('/knowledge-base/:id', requireRole('admin'), (req,res,next)=>{ try { const article=updateKnowledgeArticle(kbDirectory,req.params.id,req.body); if(!article)return res.status(404).json({error:'Article not found.'}); db.prepare("INSERT INTO audit_logs (actor_user_id,event_type,ip_address,details_json,created_at) VALUES(?,'knowledge_article_updated',?,?,?)").run(req.user.id,req.ip,JSON.stringify({id:article.id}),new Date().toISOString()); res.json({article}); } catch(e){next(e);} });
+  router.delete('/knowledge-base/:id', requireRole('admin'), (req,res,next)=>{ try { if(!deleteKnowledgeArticle(kbDirectory,req.params.id))return res.status(404).json({error:'Article not found.'}); db.prepare("INSERT INTO audit_logs (actor_user_id,event_type,ip_address,details_json,created_at) VALUES(?,'knowledge_article_deleted',?,?,?)").run(req.user.id,req.ip,JSON.stringify({id:req.params.id}),new Date().toISOString()); res.status(204).end(); } catch(e){next(e);} });
   router.post('/brew-buddy/answer', async (req,res,next)=>{
     try {
       const question=typeof req.body?.question==='string'?req.body.question.trim():'';

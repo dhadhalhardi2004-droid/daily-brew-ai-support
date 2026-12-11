@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { enrichOrder, normalizePhoneQuery } from './orderService.js';
+import { searchKnowledgeArticles } from './knowledgeBaseService.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -47,9 +48,10 @@ export function listCustomers(db, { q = '', page = 1, limit = 25, referenceDate 
   const size = Math.min(100, Math.max(1, +limit || 25));
   const p = Math.max(1, +page || 1);
   const needle = `%${query}%`;
-  const where = query ? 'WHERE c.customer_phone LIKE ? OR c.customer_name LIKE ? OR EXISTS (SELECT 1 FROM orders ox WHERE ox.customer_phone=c.customer_phone AND ox.order_id LIKE ?)' : '';
-  const params = query ? [needle, needle, needle] : [];
+  const where = query ? 'WHERE c.customer_phone LIKE ? OR c.customer_name LIKE ? OR COALESCE((SELECT tx.customer_email FROM tickets tx WHERE tx.customer_phone=c.customer_phone AND tx.customer_email IS NOT NULL ORDER BY tx.created_at DESC LIMIT 1), \'\') LIKE ? OR EXISTS (SELECT 1 FROM orders ox WHERE ox.customer_phone=c.customer_phone AND ox.order_id LIKE ?)' : '';
+  const params = query ? [needle, needle, needle, needle] : [];
   const rows = db.prepare(`SELECT c.customer_phone phone, c.customer_name name,
+    (SELECT tx.customer_email FROM tickets tx WHERE tx.customer_phone=c.customer_phone AND tx.customer_email IS NOT NULL ORDER BY tx.created_at DESC LIMIT 1) email,
     (SELECT COUNT(*) FROM orders ox WHERE ox.customer_phone=c.customer_phone) total_orders,
     COALESCE((SELECT SUM(ox.total) FROM orders ox WHERE ox.customer_phone=c.customer_phone),0) total_spend,
     (SELECT MAX(ox.created_at) FROM orders ox WHERE ox.customer_phone=c.customer_phone) latest_order_at,
@@ -57,7 +59,8 @@ export function listCustomers(db, { q = '', page = 1, limit = 25, referenceDate 
     (SELECT o2.order_id FROM orders o2 WHERE o2.customer_phone=c.customer_phone ORDER BY o2.created_at DESC LIMIT 1) latest_order_id,
     (SELECT o2.status FROM orders o2 WHERE o2.customer_phone=c.customer_phone ORDER BY o2.created_at DESC LIMIT 1) latest_order_status,
     EXISTS(SELECT 1 FROM orders od WHERE od.customer_phone=c.customer_phone AND od.status='shipped' AND od.created_at < ?) delayed_order
-    FROM (SELECT customer_phone, MAX(customer_name) customer_name FROM orders GROUP BY customer_phone) c
+    FROM (SELECT customer_phone, COALESCE((SELECT o.customer_name FROM orders o WHERE o.customer_phone=ids.customer_phone ORDER BY o.created_at DESC LIMIT 1), 'Name unavailable') customer_name
+      FROM (SELECT customer_phone FROM orders UNION SELECT customer_phone FROM tickets) ids) c
     ${where} ORDER BY latest_order_at DESC LIMIT ? OFFSET ?`).all(new Date(referenceDate.getTime()-7*day).toISOString().slice(0,19), ...params, size, (p-1)*size);
   const total = db.prepare(`SELECT COUNT(*) n FROM (SELECT customer_phone, MAX(customer_name) customer_name FROM orders GROUP BY customer_phone) c ${where}`).get(...params).n;
   return { customers: rows.map((x) => ({...x, total_spend: Number(x.total_spend), repeat_customer: x.total_orders > 1, delayed_order: Boolean(x.delayed_order), unresolved_complaint: x.open_tickets > 0 })), page:p, limit:size, total, pages:Math.ceil(total/size) };
@@ -67,10 +70,27 @@ export function getCustomer(db, phoneInput) {
   const phone = normalizePhoneQuery(phoneInput);
   if (!/^\d{7,15}$/.test(phone)) throw Object.assign(new Error('A valid customer phone is required.'), { statusCode:400 });
   const orders = db.prepare('SELECT * FROM orders WHERE customer_phone=? ORDER BY created_at DESC').all(phone);
-  if (!orders.length) return null;
-  const tickets = db.prepare('SELECT ticket_id, customer_phone, created_at, channel, message, status, sent_reply, replied_at FROM tickets WHERE customer_phone=? ORDER BY created_at DESC').all(phone);
+  const hasTickets = Boolean(db.prepare('SELECT 1 FROM tickets WHERE customer_phone=? LIMIT 1').get(phone));
+  if (!orders.length && !hasTickets) return null;
+  const tickets = db.prepare(`SELECT ticket_id, customer_phone, customer_email, created_at, updated_at, channel, message, status,
+    workflow_status, priority, assigned_user_id, sla_due_at, sent_reply, replied_at FROM tickets WHERE customer_phone=? ORDER BY created_at DESC`).all(phone);
   const orderTotal = orders.reduce((n,o)=>n + Number(o.total),0);
-  return { profile:{name:orders[0].customer_name, phone, total_orders:orders.length, total_spend:orderTotal, repeat_customer:orders.length>1, open_tickets:tickets.filter(t=>t.status==='open').length}, orders, tickets };
+  const timeline = [
+    ...orders.map((o) => ({ type: 'order_placed', occurred_at: o.created_at, label: `Order ${o.order_id} placed`, order_id: o.order_id, status: o.status })),
+    ...tickets.map((t) => ({ type: 'ticket_created', occurred_at: t.created_at, label: `Ticket ${t.ticket_id} created`, ticket_id: t.ticket_id, status: t.workflow_status || t.status, message: t.message })),
+    ...db.prepare(`SELECT r.ticket_id, r.reply_text, r.created_at, r.ai_assisted, u.full_name actor_name FROM ticket_replies r JOIN tickets t ON t.ticket_id=r.ticket_id LEFT JOIN users u ON u.id=r.actor_user_id WHERE t.customer_phone=?`).all(phone)
+      .map((r) => ({ type: 'reply', occurred_at: r.created_at, label: `Reply added to ${r.ticket_id}`, ticket_id: r.ticket_id, message: r.reply_text, actor_name: r.actor_name, ai_assisted: Boolean(r.ai_assisted) })),
+    ...db.prepare(`SELECT n.ticket_id, n.note_text, n.created_at FROM ticket_internal_notes n JOIN tickets t ON t.ticket_id=n.ticket_id WHERE t.customer_phone=?`).all(phone)
+      .map((n) => ({ type: 'internal_note', occurred_at: n.created_at, label: `Internal note added to ${n.ticket_id}`, ticket_id: n.ticket_id, message: n.note_text })),
+    ...db.prepare(`SELECT a.ticket_id, a.event_type, a.details_json, a.created_at FROM ticket_activity a JOIN tickets t ON t.ticket_id=a.ticket_id WHERE t.customer_phone=? AND a.event_type!='reply_saved'`).all(phone)
+      .map((a) => ({ type: a.event_type, occurred_at: a.created_at, label: `Ticket ${a.event_type.replaceAll('_', ' ')}`, ticket_id: a.ticket_id, details: JSON.parse(a.details_json || '{}') })),
+  ].sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)));
+  const issueTerms = { delivery: /deliver|shipment|courier|tracking|awb/i, product: /coffee|brew|taste|grind|product/i, billing: /payment|charged|refund|bill/i, quality: /damaged|leak|broken|quality/i };
+  const issueCounts = Object.entries(issueTerms).map(([topic, matcher]) => ({ topic, count: tickets.filter((ticket) => matcher.test(ticket.message)).length }))
+    .filter((item) => item.count > 0).sort((a, b) => b.count - a.count);
+  const email = tickets.find((ticket) => ticket.customer_email)?.customer_email || null;
+  const openTickets = tickets.filter((ticket) => (ticket.workflow_status || ticket.status) !== 'resolved').length;
+  return { profile:{name:orders[0]?.customer_name || 'Name unavailable', email, phone, total_orders:orders.length, total_spend:orderTotal, latest_order:orders[0] || null, repeat_customer:orders.length>1, open_tickets:openTickets, resolved_tickets:tickets.length-openTickets, total_tickets:tickets.length}, orders, tickets, timeline, recent_complaints:tickets.slice(0,5).map((t)=>({ticket_id:t.ticket_id, created_at:t.created_at, message:t.message, status:t.workflow_status||t.status})), recurring_issues:issueCounts };
 }
 
 export function getAnalytics(db, { referenceDate = new Date() } = {}) {
@@ -104,10 +124,4 @@ export function getAnalytics(db, { referenceDate = new Date() } = {}) {
     ai:{results, feedback_count:feedback.total||0, helpful_feedback_count:feedback.helpful||0} };
 }
 
-export function searchKnowledgeBase(db, { q = '', category = '' } = {}) {
-  const dir = path.join(ROOT,'kb');
-  const entries = fs.readdirSync(dir).filter(f=>f.endsWith('.json')).sort().map(f=>JSON.parse(fs.readFileSync(path.join(dir,f),'utf8')));
-  const query = String(q).toLowerCase().trim(); const cat = String(category).toLowerCase().trim();
-  return entries.filter(e=>(!cat || e.topic.toLowerCase()===cat) && (!query || `${e.id} ${e.topic} ${e.keywords?.join(' ')} ${e.text}`.toLowerCase().includes(query)))
-    .map(({id,topic,keywords=[],text})=>({id,topic,keywords,text,title:text.split(/[.!?]/)[0].slice(0,96),used_by_brew_buddy:true}));
-}
+export function searchKnowledgeBase(_db, options = {}) { return searchKnowledgeArticles(options); }

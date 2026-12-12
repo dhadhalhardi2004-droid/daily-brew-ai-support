@@ -13,6 +13,7 @@ if (params.get('verified') === '1') {
 const oauthErrors = {
   google_unavailable: 'Google sign-in is not configured for this workspace.',
   google_state: 'Google sign-in expired or could not be verified. Please try again.',
+  google_cancelled: 'Google sign-in was cancelled. Try again when ready.',
   google_identity: 'Google could not verify this sign-in. Please try again.',
   account_link_required: 'This email already has a Daily Brew account. Verify the Google sign-in, then confirm the current Daily Brew password on the secure linking page.',
   google_link_conflict: 'That Google account is already linked to another Daily Brew account.',

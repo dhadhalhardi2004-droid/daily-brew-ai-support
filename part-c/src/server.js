@@ -1,21 +1,35 @@
 import 'dotenv/config';
-import { openDatabase, DEFAULT_DB_PATH } from './db.js';
+import { initializeDatabaseBackend } from './dbBackend.js';
 import { createApp } from './app.js';
 
 const PORT = Number(process.env.PORT || 3000);
-const db = openDatabase(DEFAULT_DB_PATH);
-const app = createApp(db);
 
-const server = app.listen(PORT, '127.0.0.1', () => {
-  console.log(`Daily Brew Support Tool listening at http://localhost:${PORT}`);
-});
+async function start() {
+  const backend = await initializeDatabaseBackend({ env: process.env });
+  const app = createApp(backend);
 
-function shutdown() {
-  server.close(() => {
-    db.close();
-    process.exit(0);
+  const server = app.listen(PORT, '127.0.0.1', () => {
+    console.log(`Daily Brew Support Tool (${backend.backend}) listening at http://localhost:${PORT}`);
   });
+
+  let shuttingDown = false;
+  function shutdown() {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    server.close(async () => {
+      try {
+        await backend.close();
+      } finally {
+        process.exit(0);
+      }
+    });
+  }
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
 
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+start().catch((err) => {
+  console.error('[part-c] Failed to start server:', err?.message || err);
+  process.exit(1);
+});

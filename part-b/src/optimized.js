@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { OPTIMIZED_MODEL, RESULTS_DIR, EVAL_DIR, computeCostInr } from './config.js';
-import { loadKbEntries, formatEntriesCompact } from './kbLoader.js';
+import { loadKbEntries, loadKbEntriesAsync, formatEntriesCompact } from './kbLoader.js';
 import { createRetriever } from './retriever.js';
 import { detectOrderStatusBypass } from './bypass.js';
 import { callGemini } from './geminiClient.js';
@@ -35,7 +35,16 @@ export function buildOptimizedPrompt(entries) {
  */
 export async function answerOptimized(
   question,
-  { callLlmImpl = callGemini, model = OPTIMIZED_MODEL, entries = null, topK = 3, bypassOrderStatus = true, systemInstructionAppend = '' } = {}
+  {
+    callLlmImpl = callGemini,
+    model = OPTIMIZED_MODEL,
+    entries = null,
+    mongoDb = null,
+    kbDir = undefined,
+    topK = 3,
+    bypassOrderStatus = true,
+    systemInstructionAppend = '',
+  } = {}
 ) {
   const startMs = performance.now();
 
@@ -56,8 +65,8 @@ export async function answerOptimized(
     };
   }
 
-  // Step 2: Top-K retrieval from structured KB
-  const kbEntries = entries || loadKbEntries();
+  // Step 2: Top-K retrieval from structured KB (MongoDB when mongoDb provided, else local JSON)
+  const kbEntries = entries || (mongoDb ? await loadKbEntriesAsync({ mongoDb, kbDir }) : loadKbEntries(kbDir));
   const retriever = createRetriever(kbEntries);
   const hits = retriever.retrieve(question, { topK });
   const selectedEntries = hits.map((h) => h.entry);

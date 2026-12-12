@@ -523,3 +523,147 @@ test('invalid bootstrap credentials fail clearly without creating an account', (
   }), /Admin bootstrap configuration is invalid/);
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM users').get().count, 0);
 });
+
+test('Google OAuth sets SameSite=Lax cookies and rejects invalid, missing, mismatched, and expired state', async (t) => {
+  let payload = {};
+  const googleClient = {
+    generateAuthUrl: ({ state, nonce }) => `https://accounts.google.test/?state=${state}&nonce=${nonce}`,
+    getToken: async () => ({ tokens: { id_token: 'signed-id-token' } }),
+    verifyIdToken: async () => ({ getPayload: () => payload }),
+  };
+  const f = await fixture({ googleClient });
+  t.after(f.close);
+
+  // 1. Successful start + callback + cookie attributes + CSRF mutation
+  let startRes = await f.request('/api/auth/google/start?terms=accepted');
+  assert.equal(startRes.status, 302);
+  const startCookies = startRes.headers.getSetCookie();
+  assert.ok(startCookies.some((c) => c.startsWith('dailybrew_oauth_state=') && /HttpOnly/i.test(c) && /SameSite=Lax/i.test(c)));
+  assert.ok(startCookies.some((c) => c.startsWith('dailybrew_oauth_nonce=') && /HttpOnly/i.test(c) && /SameSite=Lax/i.test(c)));
+
+  const startLoc = new URL(startRes.headers.get('location'));
+  const validState = startLoc.searchParams.get('state');
+  const validNonce = startLoc.searchParams.get('nonce');
+  payload = {
+    iss: 'https://accounts.google.com',
+    email_verified: true,
+    email: 'lax-oauth@dailybrew.test',
+    sub: 'google-lax-sub-1',
+    name: 'OAuth Tester',
+    nonce: validNonce,
+  };
+
+  let cbRes = await f.request(`/api/auth/google/callback?code=mock-code&state=${validState}`);
+  assert.equal(cbRes.status, 302);
+  assert.equal(cbRes.headers.get('location'), '/');
+  const sessionCookies = cbRes.headers.getSetCookie();
+  assert.ok(sessionCookies.some((c) => c.startsWith('dailybrew_access=') && /HttpOnly/i.test(c) && /SameSite=Lax/i.test(c)));
+  assert.ok(sessionCookies.some((c) => c.startsWith('dailybrew_refresh=') && /HttpOnly/i.test(c) && /SameSite=Lax/i.test(c)));
+  assert.ok(sessionCookies.some((c) => c.startsWith('dailybrew_csrf=') && !/HttpOnly/i.test(c) && /SameSite=Lax/i.test(c)));
+
+  // Dashboard access & CSRF-protected update still require valid CSRF
+  assert.equal((await f.request('/')).status, 200);
+  assert.equal((await f.request('/api/auth/profile', { method: 'PATCH', body: { fullName: 'Blocked No CSRF' } })).status, 403);
+  assert.equal((await f.request('/api/auth/profile', { method: 'PATCH', csrf: true, body: { fullName: 'Allowed With CSRF' } })).status, 200);
+
+  // 2. Missing state cookie (e.g., localhost vs 127.0.0.1 mismatch) -> google_state
+  const jarNoCookies = new Map();
+  startRes = await f.request('/api/auth/google/start?terms=accepted', { cookies: jarNoCookies });
+  const missingCookieState = new URL(startRes.headers.get('location')).searchParams.get('state');
+  cbRes = await f.request(`/api/auth/google/callback?code=mock-code&state=${missingCookieState}`, { cookies: new Map() });
+  assert.equal(cbRes.headers.get('location'), '/login.html?error=google_state');
+
+  // 3. Tampered / unknown state query parameter -> google_state
+  const jarBadState = new Map();
+  await f.request('/api/auth/google/start?terms=accepted', { cookies: jarBadState });
+  cbRes = await f.request('/api/auth/google/callback?code=mock-code&state=forged-state', { cookies: jarBadState });
+  assert.equal(cbRes.headers.get('location'), '/login.html?error=google_state');
+
+  // 4. Tampered nonce cookie -> google_state
+  const jarBadNonce = new Map();
+  startRes = await f.request('/api/auth/google/start?terms=accepted', { cookies: jarBadNonce });
+  const badNonceState = new URL(startRes.headers.get('location')).searchParams.get('state');
+  jarBadNonce.set('dailybrew_oauth_nonce', 'tampered-nonce');
+  cbRes = await f.request(`/api/auth/google/callback?code=mock-code&state=${badNonceState}`, { cookies: jarBadNonce });
+  assert.equal(cbRes.headers.get('location'), '/login.html?error=google_state');
+
+  // 5. Expired state (>10 minutes) -> google_state
+  const jarExpired = new Map();
+  startRes = await f.request('/api/auth/google/start?terms=accepted', { cookies: jarExpired });
+  const expiredState = new URL(startRes.headers.get('location')).searchParams.get('state');
+  f.setNow(new Date('2026-12-10T10:11:00.000Z'));
+  cbRes = await f.request(`/api/auth/google/callback?code=mock-code&state=${expiredState}`, { cookies: jarExpired });
+  assert.equal(cbRes.headers.get('location'), '/login.html?error=google_state');
+
+  // 6. Access denied / cancelled -> google_cancelled
+  const jarCancel = new Map();
+  startRes = await f.request('/api/auth/google/start?terms=accepted', { cookies: jarCancel });
+  const cancelState = new URL(startRes.headers.get('location')).searchParams.get('state');
+  cbRes = await f.request(`/api/auth/google/callback?error=access_denied&state=${cancelState}`, { cookies: jarCancel });
+  assert.equal(cbRes.headers.get('location'), '/login.html?error=google_cancelled');
+});
+
+test('Google OAuth canonicalizes local loopback host to match callback URL and respects local HTTP vs HTTPS Secure flag', async (t) => {
+  const googleClient = {
+    generateAuthUrl: ({ state, nonce }) => `https://accounts.google.test/?state=${state}&nonce=${nonce}`,
+    getToken: async () => ({ tokens: { id_token: 'signed-id-token' } }),
+    verifyIdToken: async () => ({ getPayload: () => ({}) }),
+  };
+
+  // Start server on ephemeral port on 127.0.0.1, then configure GOOGLE_CALLBACK_URL on localhost:<same port>
+  const db = openDatabase(':memory:');
+  t.after(() => db.close());
+  const prodLocalEnv = {
+    NODE_ENV: 'production',
+    FRONTEND_URL: 'http://localhost:3000',
+    JWT_ACCESS_SECRET: 'a'.repeat(48),
+    JWT_REFRESH_SECRET: 'b'.repeat(48),
+    OTP_HASH_SECRET: 'c'.repeat(48),
+    ADMIN_BOOTSTRAP_EMAIL: 'admin@dailybrew.test',
+    ADMIN_BOOTSTRAP_PASSWORD: 'Admin!TestPassword2026',
+    GOOGLE_CLIENT_ID: 'test-client',
+    GOOGLE_CLIENT_SECRET: 'test-secret',
+    GOOGLE_CALLBACK_URL: 'http://localhost:3000/api/auth/google/callback',
+  };
+
+  // Update port dynamically once bound
+  const server = createServer((req, res) => app(req, res));
+  let app = createApp(db, { env: prodLocalEnv, authOptions: { googleClient } });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const port = server.address().port;
+  app = createApp(db, {
+    env: { ...prodLocalEnv, FRONTEND_URL: `http://localhost:${port}`, GOOGLE_CALLBACK_URL: `http://localhost:${port}/api/auth/google/callback` },
+    authOptions: { googleClient },
+  });
+
+  // Requesting via 127.0.0.1:<port> canonicalizes to http://localhost:<port>/api/auth/google/start?terms=accepted
+  const canonicalRes = await fetch(`http://127.0.0.1:${port}/api/auth/google/start?terms=accepted`, { redirect: 'manual' });
+  assert.equal(canonicalRes.status, 302);
+  assert.equal(canonicalRes.headers.get('location'), `http://localhost:${port}/api/auth/google/start?terms=accepted`);
+
+  // Requesting via http://localhost:<port> proceeds and omits ; Secure on plain HTTP loopback
+  const startRes = await fetch(`http://localhost:${port}/api/auth/google/start?terms=accepted`, { redirect: 'manual' });
+  assert.equal(startRes.status, 302);
+  assert.match(startRes.headers.get('location'), /^https:\/\/accounts\.google\.test\//);
+  for (const line of startRes.headers.getSetCookie()) {
+    assert.equal(/;\s*Secure/i.test(line), false);
+    assert.match(line, /SameSite=Lax/i);
+  }
+
+  // Production HTTPS FRONTEND_URL preserves ; Secure
+  const httpsApp = createApp(db, {
+    env: { ...prodLocalEnv, FRONTEND_URL: 'https://ops.dailybrew.test', GOOGLE_CALLBACK_URL: `https://ops.dailybrew.test/api/auth/google/callback` },
+    authOptions: { googleClient },
+  });
+  const httpsServer = createServer(httpsApp);
+  httpsServer.listen(0, '127.0.0.1');
+  await once(httpsServer, 'listening');
+  t.after(() => httpsServer.close());
+  const httpsRes = await fetch(`http://127.0.0.1:${httpsServer.address().port}/api/auth/google/start?terms=accepted`, { redirect: 'manual' });
+  assert.equal(httpsRes.status, 302);
+  for (const line of httpsRes.headers.getSetCookie()) {
+    assert.equal(/;\s*Secure/i.test(line), true);
+  }
+});

@@ -128,6 +128,10 @@ export function createRetriever(entries) {
     const queryTokens = [...new Set(tokenize(query, { expandSynonyms: true }))];
     if (queryTokens.length === 0) return [];
 
+    // With very small KBs (< 4 articles), BM25's IDF flattens near ~0.29 when df ≈ N;
+    // lower the threshold proportionally so valid term matches still surface while score=0 non-matches stay excluded.
+    const effectiveMinScore = docs.length > 0 && docs.length < 4 ? Math.min(minScore, 0.5) : minScore;
+
     const scored = [];
     for (const doc of docs) {
       let score = 0;
@@ -139,7 +143,7 @@ export function createRetriever(entries) {
         const denom = tf + k1 * (1 - b + b * (doc.length / avgDocLen));
         score += idf * ((tf * (k1 + 1)) / denom);
       }
-      if (score >= minScore) {
+      if (score >= effectiveMinScore) {
         scored.push({ entry: doc.entry, score: Number(score.toFixed(4)) });
       }
     }
